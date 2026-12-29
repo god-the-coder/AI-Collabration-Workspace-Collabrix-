@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from apps.communications.models import AIMessage, Conversation
+from apps.knowledge.models import KnowledgeDocument
 
 
 class AIChatRequestSerializer(serializers.Serializer):
@@ -46,4 +47,42 @@ class AIMessageSerializer(serializers.ModelSerializer):
 
     def get_role(self, obj) -> str:
         return obj.role.lower()
+
+
+class KnowledgeDocumentIngestSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+    title = serializers.CharField(max_length=255)
+    content_text = serializers.CharField(required=False, allow_blank=True, default="")
+    file_id = serializers.UUIDField(required=False, allow_null=True)
+    project_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if not (attrs.get("content_text") or "").strip() and not attrs.get("file_id"):
+            raise serializers.ValidationError(
+                "Either content_text or file_id must be provided."
+            )
+        return attrs
+
+
+class KnowledgeDocumentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = KnowledgeDocument
+        fields = [
+            "id",
+            "workspace_id",
+            "project_id",
+            "source_file_id",
+            "title",
+            "status",
+            "chunk_count",
+            "embedding_model",
+            "created_at",
+        ]
+
+
+class KnowledgeSearchSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+    query = serializers.CharField(max_length=1000)
+    top_k = serializers.IntegerField(required=False, default=5, min_value=1, max_value=20)
+    project_id = serializers.UUIDField(required=False, allow_null=True)
 

@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.exceptions import NotFound, PermissionDenied
 from api.v1.ai.assistant import AssistantRequest, BasicAIAssistant
 from api.v1.ai.conversation.manager import ConversationManager
 from api.v1.ai.exceptions import (
@@ -12,12 +13,18 @@ from api.v1.ai.exceptions import (
     AIProviderError,
     AITimeoutError,
 )
+from api.v1.ai.rag import DocumentIngestionService, VectorRetriever
 from api.v1.ai.serializers import (
     AIChatRequestSerializer,
     AIConversationCreateSerializer,
     AIConversationSerializer,
     AIMessageSerializer,
+    KnowledgeDocumentIngestSerializer,
+    KnowledgeDocumentSerializer,
+    KnowledgeSearchSerializer,
 )
+from apps.knowledge.models import KnowledgeDocument
+from apps.workspaces.models import WorkspaceMember
 
 
 class AIChatAPIView(APIView):
@@ -122,4 +129,99 @@ class AIConversationDetailAPIView(APIView):
         manager = ConversationManager()
         manager.delete_conversation(conversation_id, request.user.id)
         return Response({"detail": "Conversation deleted."}, status=status.HTTP_200_OK)
+
+
+class KnowledgeDocumentListCreateAPIView(APIView):
+    """List or ingest knowledge documents for RAG."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        workspace_id = request.query_params.get("workspace_id")
+        if not workspace_id:
+            return Response(
+                {"detail": "workspace_id query parameter is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not WorkspaceMember.objects.filter(
+            workspace_id=workspace_id, user_id=request.user.id
+        ).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+
+        docs = KnowledgeDocument.objects.filter(workspace_id=workspace_id).order_by(
+            "-created_at"
+        )
+        return Response(
+            KnowledgeDocumentSerializer(docs, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        serializer = KnowledgeDocumentIngestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            doc = DocumentIngestionService().ingest(
+                user_id=request.user.id,
+                workspace_id=data["workspace_id"],
+                title=data["title"],
+                content_text=data.get("content_text"),
+                file_id=data.get("file_id"),
+                project_id=data.get("project_id"),
+            )
+        except AIConfigurationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except AITimeoutError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_504_GATEWAY_TIMEOUT)
+        except AIProviderError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        return Response(
+            KnowledgeDocumentSerializer(doc).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class KnowledgeDocumentDetailAPIView(APIView):
+    """Delete an authorized knowledge document and its chunks."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, document_id):
+        doc = KnowledgeDocument.objects.filter(id=document_id).first()
+        if doc is None:
+            raise NotFound("Knowledge document not found.")
+        if not WorkspaceMember.objects.filter(
+            workspace_id=doc.workspace_id, user_id=request.user.id
+        ).exists():
+            raise PermissionDenied("You do not have access to this document.")
+        doc.delete()
+        return Response({"detail": "Knowledge document deleted."}, status=status.HTTP_200_OK)
+
+
+class KnowledgeSearchAPIView(APIView):
+    """Vector similarity search over authorized workspace document chunks."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = KnowledgeSearchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            results = VectorRetriever().search(
+                user_id=request.user.id,
+                workspace_id=data["workspace_id"],
+                query=data["query"],
+                top_k=data.get("top_k", 5),
+                project_id=data.get("project_id"),
+            )
+        except AIConfigurationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except AITimeoutError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_504_GATEWAY_TIMEOUT)
+        except AIProviderError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        return Response({"results": results}, status=status.HTTP_200_OK)
 

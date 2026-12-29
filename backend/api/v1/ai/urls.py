@@ -6,6 +6,9 @@ from api.v1.ai.views import (
     AIChatAPIView,
     AIConversationDetailAPIView,
     AIConversationListCreateAPIView,
+    KnowledgeDocumentDetailAPIView,
+    KnowledgeDocumentListCreateAPIView,
+    KnowledgeSearchAPIView,
 )
 
 app_name = "ai"
@@ -21,5 +24,20 @@ urlpatterns = [
         "conversations/<uuid:conversation_id>/",
         AIConversationDetailAPIView.as_view(),
         name="ai-conversation-detail",
+    ),
+    path(
+        "knowledge/documents/",
+        KnowledgeDocumentListCreateAPIView.as_view(),
+        name="ai-knowledge-documents",
+    ),
+    path(
+        "knowledge/documents/<uuid:document_id>/",
+        KnowledgeDocumentDetailAPIView.as_view(),
+        name="ai-knowledge-document-detail",
+    ),
+    path(
+        "knowledge/search/",
+        KnowledgeSearchAPIView.as_view(),
+        name="ai-knowledge-search",
     ),
 ]

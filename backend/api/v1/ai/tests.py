@@ -24,6 +24,13 @@ from api.v1.ai.context.engine import (
     SecureContextRetrievalService,
 )
 from api.v1.ai.conversation.manager import ConversationManager
+from api.v1.ai.rag import (
+    BaseEmbeddingProvider,
+    DocumentIngestionService,
+    EmbeddingService,
+    TextChunker,
+    VectorRetriever,
+)
 from api.v1.ai.prompts import PromptManager
 from api.v1.ai.context.permission_filter import PermissionFilter
 from api.v1.ai.intent import (
@@ -989,3 +996,149 @@ class ConversationManagementAndMemoryTests(APITestCase):
         total_chars = sum(len(item["content"]) for item in history)
         self.assertLessEqual(total_chars, 400)
         self.assertGreater(len(history), 0)
+
+
+class _FakeEmbeddingProvider(BaseEmbeddingProvider):
+    model_name = "fake-embed-v1"
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for text in texts:
+            lower = text.lower()
+            vectors.append(
+                [
+                    1.0 if "auth" in lower or "login" in lower else 0.1,
+                    1.0 if "deploy" in lower or "docker" in lower else 0.1,
+                    1.0 if "billing" in lower else 0.1,
+                ]
+            )
+        return vectors
+
+
+class KnowledgeBaseAndRAGTests(APITestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="rag_alice", email="rag_alice@example.com", password="Password123!"
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="rag_bob", email="rag_bob@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="RAG WS", slug="rag-ws-p10", owner=self.user
+        )
+        self.ws_setting = WorkspaceSetting.objects.create(
+            workspace=self.ws, ai_enabled=True, ai_file_access_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        self.other_ws = Workspace.objects.create(
+            name="Other RAG WS", slug="other-rag-ws-p10", owner=self.outsider
+        )
+        WorkspaceSetting.objects.create(
+            workspace=self.other_ws, ai_enabled=True, ai_file_access_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.other_ws, user=self.outsider, role=WorkspaceRole.OWNER
+        )
+        self.embed_service = EmbeddingService(provider=_FakeEmbeddingProvider())
+
+    def test_text_chunker_splits_with_overlap(self):
+        chunker = TextChunker(chunk_size=120, chunk_overlap=20)
+        text = "Sentence one about auth. " * 12
+        chunks = chunker.split(text)
+        self.assertGreater(len(chunks), 1)
+        for chunk in chunks:
+            self.assertLessEqual(len(chunk), 120)
+
+    def test_ingestion_and_vector_search_ranks_relevant_chunk_and_isolates_workspaces(self):
+        ingestor = DocumentIngestionService(
+            chunker=TextChunker(chunk_size=300, chunk_overlap=30),
+            embedding_service=self.embed_service,
+        )
+        ingestor.ingest(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            title="Auth Runbook",
+            content_text="JWT login flow and authentication refresh tokens.",
+        )
+        ingestor.ingest(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            title="Deploy Guide",
+            content_text="Docker deployment steps for production.",
+        )
+        ingestor.ingest(
+            user_id=self.outsider.id,
+            workspace_id=self.other_ws.id,
+            title="Other WS Auth Secret",
+            content_text="Secret auth token in another workspace.",
+        )
+
+        retriever = VectorRetriever(embedding_service=self.embed_service)
+        results = retriever.search(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            query="How does auth login work?",
+            top_k=2,
+        )
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["document_title"], "Auth Runbook")
+        self.assertNotIn("Other WS Auth Secret", [r["document_title"] for r in results])
+
+        # Outsider cannot search self.ws
+        self.assertEqual(
+            retriever.search(
+                user_id=self.outsider.id,
+                workspace_id=self.ws.id,
+                query="auth",
+            ),
+            [],
+        )
+
+        # Disabling ai_file_access_enabled blocks vector retrieval
+        self.ws_setting.ai_file_access_enabled = False
+        self.ws_setting.save(update_fields=["ai_file_access_enabled"])
+        self.assertEqual(
+            retriever.search(
+                user_id=self.user.id,
+                workspace_id=self.ws.id,
+                query="auth",
+            ),
+            [],
+        )
+
+    @patch("api.v1.ai.rag.embeddings.get_embedding_provider")
+    def test_knowledge_api_ingest_list_search_delete(self, mock_get_provider):
+        mock_get_provider.return_value = _FakeEmbeddingProvider()
+        self.client.force_authenticate(user=self.user)
+
+        docs_url = reverse("ai:ai-knowledge-documents")
+        create_res = self.client.post(
+            docs_url,
+            {
+                "workspace_id": str(self.ws.id),
+                "title": "API Auth Spec",
+                "content_text": "Authentication uses cookie JWT.",
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, drf_status.HTTP_201_CREATED)
+        doc_id = create_res.data["id"]
+
+        list_res = self.client.get(docs_url, {"workspace_id": str(self.ws.id)})
+        self.assertEqual(list_res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+
+        search_res = self.client.post(
+            reverse("ai:ai-knowledge-search"),
+            {"workspace_id": str(self.ws.id), "query": "auth cookie"},
+            format="json",
+        )
+        self.assertEqual(search_res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(len(search_res.data["results"]), 1)
+
+        del_res = self.client.delete(
+            reverse("ai:ai-knowledge-document-detail", args=[doc_id])
+        )
+        self.assertEqual(del_res.status_code, drf_status.HTTP_200_OK)

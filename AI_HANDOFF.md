@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 10 knowledge base and RAG foundation`.**
+  Added `apps.knowledge` (`KnowledgeDocument`, `DocumentChunk`, migration
+  `0001_initial`) linked to `apps.files.models.File` (no duplicated file
+  storage) and registered it in `backend/config/settings/base.py`. Implemented
+  text cleaning/chunking (`TextCleaner`, `TextChunker`), `DocumentIngestionService`,
+  configurable `EmbeddingService` (`OpenAICompatibleEmbeddingProvider`), and
+  permission-filtered `VectorRetriever` (supports `USE_PGVECTOR=True` `<=>`
+  cosine search or in-process cosine fallback when local Postgres lacks
+  `pgvector`) under `backend/api/v1/ai/rag/`, plus
+  `/api/v1/ai/knowledge/documents/` and `/api/v1/ai/knowledge/search/`. Added
+  3 RAG tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 9 conversation management and memory`.**
   Implemented `ConversationManager` in `backend/api/v1/ai/conversation/manager.py`
   reusing `apps.communications.models.Conversation`, `ConversationParticipant`,

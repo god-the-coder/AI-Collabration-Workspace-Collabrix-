@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'apps.communications',
     'apps.audit',
     'apps.accounts',
+    'apps.knowledge',
 ]
 
 
@@ -108,6 +109,11 @@ OPENAI_BASE_URL = config(
 )
 AI_REQUEST_TIMEOUT = config('AI_REQUEST_TIMEOUT', default=25, cast=int)
 AI_MAX_RETRIES = config('AI_MAX_RETRIES', default=2, cast=int)
+AI_EMBEDDING_PROVIDER = config('AI_EMBEDDING_PROVIDER', default='openai_compatible')
+AI_EMBEDDING_API_KEY = config('AI_EMBEDDING_API_KEY', default=OPENAI_API_KEY)
+AI_EMBEDDING_MODEL = config('AI_EMBEDDING_MODEL', default='text-embedding-3-small')
+AI_EMBEDDING_BASE_URL = config('AI_EMBEDDING_BASE_URL', default=OPENAI_BASE_URL)
+USE_PGVECTOR = config('USE_PGVECTOR', default=False, cast=bool)
 USE_IN_MEMORY_CHANNEL_LAYER = config(
     'USE_IN_MEMORY_CHANNEL_LAYER',
     default=False,
