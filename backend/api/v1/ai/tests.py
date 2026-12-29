@@ -15,6 +15,12 @@ from api.v1.ai.providers.base import ProviderRequest
 from api.v1.ai.providers.factory import get_ai_provider
 from api.v1.ai.services.ai_service import AIService
 from api.v1.ai.context.engine import ContextScope
+from api.v1.ai.intent import (
+    IntentClassifier,
+    QueryIntent,
+    validate_classification_payload,
+)
+from api.v1.ai.providers.base import ProviderResponse
 from api.v1.ai.context.retriever import ContextRetriever
 from api.v1.ai.context.sources import (
     ActivityDataSource,
@@ -400,3 +406,84 @@ class ContextRetrieverTests(TestCase):
         ctx = self.retriever.retrieve(self.scope, "Show project status")
         self.assertEqual(ctx["projects"], [])
         self.assertEqual(len(ctx["workspace"]), 1)
+
+
+class _StubAIService:
+    def __init__(self, content: str):
+        self.content = content
+
+    def generate_response(self, **_kwargs):
+        return ProviderResponse(
+            content=self.content,
+            provider_name="stub",
+            model_name="stub-model",
+        )
+
+
+class IntentClassificationTests(SimpleTestCase):
+    def test_classifies_project_status_and_extracts_entities(self):
+        stub = _StubAIService(
+            json.dumps(
+                {
+                    "intent": "PROJECT_STATUS",
+                    "confidence": 0.92,
+                    "entities": {
+                        "project_names": ["Alpha Launch"],
+                        "task_ids": [],
+                        "users": ["alice"],
+                        "date_ranges": ["this week"],
+                    },
+                    "needs_clarification": False,
+                    "clarification_prompt": None,
+                }
+            )
+        )
+        classifier = IntentClassifier(ai_service=stub)
+        result = classifier.classify(
+            "What is the status of Alpha Launch for @alice this week? task 11111111-1111-1111-1111-111111111111"
+        )
+        self.assertEqual(result.intent, QueryIntent.PROJECT_STATUS)
+        self.assertAlmostEqual(result.confidence, 0.92)
+        self.assertEqual(result.entities.project_names, ["Alpha Launch"])
+        self.assertEqual(
+            result.entities.task_ids,
+            ["11111111-1111-1111-1111-111111111111"],
+        )
+        self.assertEqual(result.entities.users, ["alice"])
+        self.assertEqual(result.entities.date_ranges, ["this week"])
+        self.assertEqual(
+            result.required_sources, ["user", "workspace", "projects", "tasks"]
+        )
+        self.assertFalse(result.needs_clarification)
+
+    def test_blank_query_returns_ambiguous_without_provider_call(self):
+        classifier = IntentClassifier(ai_service=_StubAIService("not-used"))
+        result = classifier.classify(" ")
+        self.assertEqual(result.intent, QueryIntent.AMBIGUOUS)
+        self.assertTrue(result.needs_clarification)
+        self.assertEqual(result.required_sources, [])
+
+    def test_unsupported_intent_has_no_required_sources(self):
+        stub = _StubAIService(
+            json.dumps(
+                {
+                    "intent": "UNSUPPORTED",
+                    "confidence": 0.95,
+                    "entities": {},
+                    "needs_clarification": False,
+                }
+            )
+        )
+        result = IntentClassifier(ai_service=stub).classify("What is the weather in Tokyo?")
+        self.assertEqual(result.intent, QueryIntent.UNSUPPORTED)
+        self.assertEqual(result.required_sources, [])
+
+    def test_malformed_ai_json_falls_back_to_ambiguous(self):
+        classifier = IntentClassifier(ai_service=_StubAIService("not valid json"))
+        result = classifier.classify("Show team workload")
+        self.assertEqual(result.intent, QueryIntent.AMBIGUOUS)
+        self.assertTrue(result.needs_clarification)
+
+    def test_validate_classification_payload_rejects_unknown_intent(self):
+        with self.assertRaises(ValueError):
+            validate_classification_payload({"intent": "MADE_UP"}, "test")

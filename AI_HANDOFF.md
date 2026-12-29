@@ -7,6 +7,13 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 5 intent classification`.**
+  Added `backend/api/v1/ai/intent/schema.py` (`QueryIntent`,
+  `ExtractedEntities`, `IntentClassificationResult`, `INTENT_SOURCE_MAP`, and
+  `validate_classification_payload`) and `backend/api/v1/ai/intent/classifier.py`
+  (`IntentClassifier`) powered by `AIService`, keeping classification decoupled
+  from context retrieval and safely handling ambiguous, unsupported, and
+  malformed outputs. Added 5 unit tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 4 context retrieval engine`.**
   Added modular retrievers under `backend/api/v1/ai/context/retrievers/`
   (`user_retriever.py`, `workspace_retriever.py`, `project_retriever.py`,
