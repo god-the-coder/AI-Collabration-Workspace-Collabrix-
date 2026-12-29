@@ -7,6 +7,15 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 1 AI architecture and foundation`.**
+  Scaffolded the modular, provider-independent AI foundation under
+  `backend/api/v1/ai/` (`assistant.py`, `context/{engine,retriever,permission_filter,builder}.py`,
+  `conversation/manager.py`, `providers/base.py`, `services/ai_service.py`) and
+  documented the full Phase 1 architecture, existing Collabrix data sources,
+  permission boundaries, and request-to-response flow in
+  `backend/api/v1/ai/ARCHITECTURE.md`. No concrete provider integration, RAG,
+  duplicated models, or AI feature endpoints were added in this phase.
+  Verified with `python -m compileall api/v1/ai`.
 - **2026-12-29 — `feat(tasks): add comments inside task details sidebar`.**
   Added `GET`/`POST /api/v1/tasks/<task_id>/comments/` and
   `PATCH`/`DELETE /api/v1/tasks/comments/<comment_id>/` via
