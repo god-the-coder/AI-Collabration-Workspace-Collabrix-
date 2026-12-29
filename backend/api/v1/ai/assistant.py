@@ -3,7 +3,17 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
+
+from rest_framework.exceptions import NotFound, PermissionDenied
+
+from api.v1.ai.context.engine import ContextEngine, ContextScope
+from api.v1.ai.exceptions import AIProviderError
+from api.v1.ai.intent.classifier import IntentClassifier
+from api.v1.ai.intent.schema import QueryIntent
+from api.v1.ai.prompts.manager import PromptManager
+from api.v1.ai.services.ai_service import AIService
+from apps.workspaces.models import Workspace, WorkspaceMember, WorkspaceSetting
 
 
 @dataclass(frozen=True)
@@ -16,6 +26,7 @@ class AssistantRequest:
     conversation_id: UUID | None = None
     project_id: UUID | None = None
     task_id: UUID | None = None
+    prompt_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -33,3 +44,150 @@ class BaseAIAssistant(ABC):
     @abstractmethod
     def handle_request(self, request: AssistantRequest) -> AssistantResponse:
         """Process a user prompt within an authorized workspace scope."""
+
+
+class BasicAIAssistant(BaseAIAssistant):
+    """Phase 8 stateless AI Assistant orchestrating intent, context, prompts, and AI."""
+
+    def __init__(
+        self,
+        *,
+        classifier: IntentClassifier | None = None,
+        context_engine: ContextEngine | None = None,
+        prompt_manager: PromptManager | None = None,
+        ai_service: AIService | None = None,
+    ):
+        self.ai_service = ai_service or AIService()
+        self.classifier = classifier or IntentClassifier(ai_service=self.ai_service)
+        self.context_engine = context_engine or ContextEngine()
+        self.prompt_manager = prompt_manager or PromptManager()
+
+    def handle_request(self, request: AssistantRequest) -> AssistantResponse:
+        self._authorize_workspace(request.user_id, request.workspace_id)
+        session_id = request.conversation_id or uuid4()
+
+        classification = self.classifier.classify(request.prompt)
+
+        if classification.intent == QueryIntent.AMBIGUOUS:
+            return AssistantResponse(
+                conversation_id=session_id,
+                content=(
+                    classification.clarification_prompt
+                    or "Could you clarify what you'd like to know about your workspace?"
+                ),
+                metadata={
+                    "intent": classification.intent.value,
+                    "confidence": classification.confidence,
+                    "needs_clarification": True,
+                    "prompt_version": None,
+                    "provider_name": None,
+                    "model_name": None,
+                    "context_metadata": None,
+                },
+            )
+
+        if classification.intent == QueryIntent.UNSUPPORTED:
+            return AssistantResponse(
+                conversation_id=session_id,
+                content=(
+                    "I can only help with Collabrix workspace data such as tasks, "
+                    "projects, team members, activity, and conversations."
+                ),
+                metadata={
+                    "intent": classification.intent.value,
+                    "confidence": classification.confidence,
+                    "needs_clarification": False,
+                    "prompt_version": None,
+                    "provider_name": None,
+                    "model_name": None,
+                    "context_metadata": None,
+                },
+            )
+
+        scope = ContextScope(
+            user_id=request.user_id,
+            workspace_id=request.workspace_id,
+            project_id=request.project_id,
+            task_id=request.task_id,
+            conversation_id=request.conversation_id,
+        )
+        context = self.context_engine.build_context(scope, request.prompt)
+
+        if self._is_context_insufficient(classification.intent, context):
+            return AssistantResponse(
+                conversation_id=session_id,
+                content=(
+                    "I don't have enough authorized workspace data matching your "
+                    "request to answer that accurately."
+                ),
+                metadata={
+                    "intent": classification.intent.value,
+                    "confidence": classification.confidence,
+                    "needs_clarification": False,
+                    "prompt_version": None,
+                    "provider_name": None,
+                    "model_name": None,
+                    "context_metadata": context.get("metadata"),
+                },
+            )
+
+        rendered = self.prompt_manager.render(
+            classification.intent,
+            request.prompt,
+            context,
+            version=request.prompt_version,
+        )
+        provider_response = self.ai_service.generate_response(
+            prompt=rendered["user_prompt"],
+            system_prompt=rendered["system_prompt"],
+            context=context,
+        )
+
+        if not provider_response.content or not provider_response.content.strip():
+            raise AIProviderError("AI provider returned an empty response.")
+
+        return AssistantResponse(
+            conversation_id=session_id,
+            content=provider_response.content.strip(),
+            metadata={
+                "intent": classification.intent.value,
+                "confidence": classification.confidence,
+                "needs_clarification": False,
+                "prompt_version": rendered["version"],
+                "provider_name": provider_response.provider_name,
+                "model_name": provider_response.model_name,
+                "context_metadata": context.get("metadata"),
+            },
+        )
+
+    @staticmethod
+    def _authorize_workspace(user_id: UUID, workspace_id: UUID) -> None:
+        if not Workspace.objects.filter(id=workspace_id).exists():
+            raise NotFound("Workspace not found.")
+
+        if not WorkspaceMember.objects.filter(
+            workspace_id=workspace_id,
+            user_id=user_id,
+        ).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+
+        ws_setting = (
+            WorkspaceSetting.objects
+            .filter(workspace_id=workspace_id)
+            .only("ai_enabled")
+            .first()
+        )
+        if ws_setting is not None and not ws_setting.ai_enabled:
+            raise PermissionDenied("AI is disabled for this workspace.")
+
+    @staticmethod
+    def _is_context_insufficient(intent: QueryIntent, context: dict[str, Any]) -> bool:
+        facts = context.get("facts") or {}
+        if not facts.get("workspace"):
+            return True
+
+        counts = (context.get("metadata") or {}).get("item_counts") or {}
+        total_items = sum(counts.values())
+        if total_items == 0 and intent != QueryIntent.WORKSPACE_OVERVIEW:
+            return True
+        return False

@@ -63,4 +63,9 @@ urlpatterns = [
         "communications/",
         include("api.v1.communications.urls")
     ),
+
+    path(
+        "ai/",
+        include("api.v1.ai.urls")
+    ),
 ]

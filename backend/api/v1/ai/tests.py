@@ -4,6 +4,9 @@ import urllib.error
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
+from rest_framework import status as drf_status
+from rest_framework.test import APITestCase
 
 from api.v1.ai.exceptions import (
     AIConfigurationError,
@@ -720,3 +723,143 @@ class ContextEngineIntegrationTests(TestCase):
         self.assertEqual(ctx["facts"]["workspace"]["name"], "Eng WS")
         self.assertEqual(ctx["derived_insights"]["active_projects"], 1)
         self.assertEqual(ctx["derived_insights"]["total_tasks"], 1)
+
+
+class BasicAIAssistantAPITests(APITestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="ai_user", email="ai_user@example.com", password="Password123!"
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="ai_outsider", email="ai_outsider@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="AI Workspace", slug="ai-ws-p8", owner=self.user
+        )
+        self.ws_setting = WorkspaceSetting.objects.create(
+            workspace=self.ws, ai_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        self.proj = Project.objects.create(
+            workspace=self.ws, owner=self.user, name="Collabrix AI", status=ProjectStatus.ACTIVE
+        )
+        self.task = Task.objects.create(
+            workspace=self.ws,
+            project=self.proj,
+            created_by=self.user,
+            title="Finish Phase 8",
+            status=TaskStatus.IN_PROGRESS,
+        )
+        self.url = reverse("ai:ai-chat")
+
+    def test_requires_authentication(self):
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "What tasks are open?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_401_UNAUTHORIZED)
+
+    def test_rejects_non_member_and_disabled_ai(self):
+        self.client.force_authenticate(user=self.outsider)
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "What tasks are open?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.user)
+        self.ws_setting.ai_enabled = False
+        self.ws_setting.save(update_fields=["ai_enabled"])
+        res_disabled = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "What tasks are open?"},
+            format="json",
+        )
+        self.assertEqual(res_disabled.status_code, drf_status.HTTP_403_FORBIDDEN)
+
+    @patch("api.v1.ai.services.ai_service.AIService.generate_response")
+    def test_task_query_uses_workspace_data_and_returns_response(self, mock_gen):
+        mock_gen.side_effect = [
+            ProviderResponse(
+                content=json.dumps(
+                    {
+                        "intent": "TASK_QUERY",
+                        "confidence": 0.95,
+                        "entities": {},
+                        "needs_clarification": False,
+                    }
+                ),
+                provider_name="stub",
+                model_name="stub-model",
+            ),
+            ProviderResponse(
+                content="You have 1 task in progress: Finish Phase 8.",
+                provider_name="stub",
+                model_name="stub-model",
+            ),
+        ]
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "What tasks are in progress?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(res.data["intent"], "TASK_QUERY")
+        self.assertIn("Finish Phase 8", res.data["content"])
+        self.assertEqual(res.data["prompt_version"], "v1")
+
+    @patch("api.v1.ai.services.ai_service.AIService.generate_response")
+    def test_insufficient_context_returns_honest_response(self, mock_gen):
+        self.task.delete()
+        self.proj.delete()
+        mock_gen.return_value = ProviderResponse(
+            content=json.dumps(
+                {
+                    "intent": "TASK_QUERY",
+                    "confidence": 0.9,
+                    "entities": {},
+                    "needs_clarification": False,
+                }
+            ),
+            provider_name="stub",
+            model_name="stub-model",
+        )
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "List my tasks"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_200_OK)
+        self.assertIn("don't have enough authorized workspace data", res.data["content"])
+        self.assertEqual(mock_gen.call_count, 1)
+
+    @patch("api.v1.ai.services.ai_service.AIService.generate_response")
+    def test_provider_timeout_returns_504(self, mock_gen):
+        mock_gen.side_effect = [
+            ProviderResponse(
+                content=json.dumps(
+                    {
+                        "intent": "PROJECT_STATUS",
+                        "confidence": 0.9,
+                        "entities": {},
+                        "needs_clarification": False,
+                    }
+                ),
+                provider_name="stub",
+                model_name="stub-model",
+            ),
+            AITimeoutError("Groq API request timed out."),
+        ]
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "How is Collabrix AI going?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_504_GATEWAY_TIMEOUT)

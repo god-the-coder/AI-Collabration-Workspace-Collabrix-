@@ -7,6 +7,14 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 8 basic AI assistant endpoint`.**
+  Implemented `BasicAIAssistant` in `backend/api/v1/ai/assistant.py`
+  orchestrating `IntentClassifier`, `ContextEngine` (`ContextRetriever` ->
+  `PermissionFilter` -> `ContextBuilder`), `PromptManager`, and `AIService`,
+  with honest handling for ambiguous, unsupported, and insufficient-context
+  queries. Added `AIChatRequestSerializer`, `AIChatAPIView`, and
+  `POST /api/v1/ai/chat/` in `backend/api/v1/ai/` and `backend/api/v1/urls.py`.
+  Added 5 API integration tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 7 context construction and prompt orchestration`.**
   Implemented `ContextBuilder` in `backend/api/v1/ai/context/builder.py`
   (deduplication, field stripping, fact/insight separation, token-budget
