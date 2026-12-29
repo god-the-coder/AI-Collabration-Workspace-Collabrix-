@@ -4,8 +4,10 @@ from unittest.mock import MagicMock, Mock, patch
 
 from asgiref.sync import async_to_sync
 from channels.routing import URLRouter
+from channels.security.websocket import OriginValidator
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -54,6 +56,10 @@ IN_MEMORY_CHANNEL_LAYERS = {
 
 def _make_ws_app():
     return CookieJWTAuthMiddleware(URLRouter(websocket_urlpatterns))
+
+
+def _make_origin_validated_ws_app():
+    return OriginValidator(_make_ws_app(), settings.CORS_ALLOWED_ORIGINS)
 
 
 class ConversationModelTests(TestCase):
@@ -1319,6 +1325,22 @@ class ChatWebSocketTests(TransactionTestCase):
             connected, close_code = await communicator.connect()
             self.assertFalse(connected)
             self.assertEqual(close_code, 4401)
+
+        async_to_sync(run)()
+
+    def test_allowed_frontend_origin_can_upgrade_websocket(self):
+        async def run():
+            communicator = WebsocketCommunicator(
+                _make_origin_validated_ws_app(),
+                "/ws/communications/",
+                headers=self._cookie_headers(self.member)
+                + [(b"origin", b"http://localhost:5173")],
+            )
+            connected, _ = await communicator.connect()
+            self.assertTrue(connected)
+            snapshot = await communicator.receive_json_from()
+            self.assertEqual(snapshot["type"], "presence.snapshot")
+            await communicator.disconnect()
 
         async_to_sync(run)()
 

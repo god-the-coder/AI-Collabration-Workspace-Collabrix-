@@ -1720,7 +1720,7 @@ class InvitationService:
 
         accept_url = (
             f"{frontend_url.rstrip('/')}"
-            f"/invitations/accept/{invitation.token}"
+            f"/invitations/{invitation.token}/accept"
         )
 
         subject = (
@@ -2035,6 +2035,7 @@ class InvitationService:
                 "workspace",
                 "invited_by",
             )
+            .select_for_update()
             .filter(token=token)
             .first()
         )
@@ -2042,6 +2043,21 @@ class InvitationService:
         if invitation is None:
             raise NotFound(
                 "Invitation not found."
+            )
+
+        if user.email.casefold() != invitation.email.casefold():
+            raise PermissionDenied(
+                "This invitation was not sent to your email."
+            )
+
+        if invitation.status == InvitationStatus.ACCEPTED:
+            if WorkspaceMember.objects.filter(
+                workspace=invitation.workspace,
+                user=user,
+            ).exists():
+                return invitation.workspace
+            raise ValidationError(
+                "This invitation is no longer valid."
             )
 
         if invitation.status != InvitationStatus.PENDING:
@@ -2052,11 +2068,6 @@ class InvitationService:
         if invitation.expires_at <= timezone.now():
             raise ValidationError(
                 "This invitation has expired."
-            )
-
-        if user.email != invitation.email:
-            raise PermissionDenied(
-                "This invitation was not sent to your email."
             )
 
         already_member = (
