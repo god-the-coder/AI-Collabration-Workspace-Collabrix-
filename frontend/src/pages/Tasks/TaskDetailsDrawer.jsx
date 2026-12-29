@@ -303,6 +303,34 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
     fetchTask();
   }, [taskId]);
 
+  useEffect(() => {
+    if (!taskId) return undefined;
+
+    const handleRealtime = async (e) => {
+      const event = e?.detail;
+      if (!event?.type || event?.data?.task_id !== String(taskId)) return;
+
+      if (event.type.startsWith('comment.')) {
+        try {
+          const res = await getTaskComments(taskId);
+          setComments(Array.isArray(res.data) ? res.data : []);
+        } catch {
+          // Ignore background refresh failures
+        }
+      } else if (event.type === 'task.updated' && !isEditing) {
+        try {
+          const res = await getDetailedTask(taskId);
+          setTask(res.data);
+        } catch {
+          // Ignore background refresh failures
+        }
+      }
+    };
+
+    window.addEventListener('collabrix:realtime', handleRealtime);
+    return () => window.removeEventListener('collabrix:realtime', handleRealtime);
+  }, [taskId, isEditing]);
+
   // ─── LOADING ──────────────────────────────────────────────────────────────
 
   if (isLoading) {

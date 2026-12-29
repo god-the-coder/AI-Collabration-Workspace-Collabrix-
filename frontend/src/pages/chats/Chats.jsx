@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { createChatSocket } from '../../api/chatSocket';
+import { getSharedRealtimeClient } from '../../api/chatSocket';
 import { searchConversationMessages } from '../../api/communication.api';
 import { membersWS } from '../../api/workspace.api';
 import useAuthStore from '../../store/authStore';
@@ -288,11 +288,15 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
     fetchConversations().catch(() => {});
   }, [fetchConversations]);
 
-  // Connect user-scoped WebSocket for real-time updates + reconnect fallback.
+  // Subscribe to shared user-scoped WebSocket for real-time chat + reconnect fallback.
   useEffect(() => {
     if (!currentUser?.id) return undefined;
 
-    const client = createChatSocket({
+    const client = getSharedRealtimeClient();
+    const release = client.acquire();
+    socketClientRef.current = client;
+
+    const unsubscribe = client.subscribe({
       onStatusChange: (status) => setSocketStatus(status),
       onEvent: (event) => {
         if (event?.type === 'error') {
@@ -309,11 +313,9 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
       },
     });
 
-    socketClientRef.current = client;
-    client.connect();
-
     return () => {
-      client.disconnect();
+      unsubscribe();
+      release();
       socketClientRef.current = null;
       setSocketStatus('idle');
     };

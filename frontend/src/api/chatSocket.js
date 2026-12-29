@@ -1,4 +1,5 @@
 import { env } from "../config";
+import { computeBackoffDelay, createEventDeduplicator } from "../lib/realtimeDedup";
 
 const MIN_RECONNECT_MS = 1000;
 const MAX_RECONNECT_MS = 30000;
@@ -13,9 +14,8 @@ export function buildChatSocketUrl() {
 }
 
 /**
- * Creates a reconnecting WebSocket client for `/ws/communications/`.
- * Authentication relies on the existing `access_token` cookie sent
- * automatically by the browser on same-origin / credentialed WS upgrades.
+ * Creates a reconnecting WebSocket client for `/ws/communications/`
+ * with jittered exponential backoff, online fast-reconnect, and event deduplication.
  */
 export function createChatSocket({
   onStatusChange,
@@ -25,9 +25,10 @@ export function createChatSocket({
   let socket = null;
   let reconnectTimer = null;
   let heartbeatTimer = null;
-  let reconnectDelay = MIN_RECONNECT_MS;
+  let attempt = 0;
   let manuallyClosed = false;
   let hasOpenedBefore = false;
+  const deduplicator = createEventDeduplicator();
 
   const clearTimers = () => {
     if (reconnectTimer) {
@@ -52,13 +53,25 @@ export function createChatSocket({
   const scheduleReconnect = () => {
     if (manuallyClosed) return;
     onStatusChange?.("reconnecting");
-    const delay = reconnectDelay;
-    reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_MS);
+    const delay = computeBackoffDelay(attempt, MIN_RECONNECT_MS, MAX_RECONNECT_MS);
+    attempt += 1;
 
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       connect();
     }, delay);
+  };
+
+  const handleOnline = () => {
+    if (manuallyClosed) return;
+    if (!socket || socket.readyState === WebSocket.CLOSED) {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      attempt = 0;
+      connect();
+    }
   };
 
   const connect = () => {
@@ -71,6 +84,7 @@ export function createChatSocket({
       return;
     }
 
+    window.addEventListener("online", handleOnline);
     onStatusChange?.(hasOpenedBefore ? "reconnecting" : "connecting");
 
     try {
@@ -83,7 +97,7 @@ export function createChatSocket({
     socket.onopen = () => {
       const isReconnect = hasOpenedBefore;
       hasOpenedBefore = true;
-      reconnectDelay = MIN_RECONNECT_MS;
+      attempt = 0;
       onStatusChange?.("connected");
       startHeartbeat();
       if (isReconnect) {
@@ -95,6 +109,7 @@ export function createChatSocket({
       try {
         const data = JSON.parse(event.data);
         if (data?.type === "pong") return;
+        if (!deduplicator.shouldProcess(data)) return;
         onEvent?.(data);
       } catch {
         // Ignore malformed frames so a bad packet cannot crash the client.
@@ -124,7 +139,9 @@ export function createChatSocket({
 
   const disconnect = () => {
     manuallyClosed = true;
+    window.removeEventListener("online", handleOnline);
     clearTimers();
+    deduplicator.reset();
     if (socket) {
       socket.close(1000, "Client closed");
       socket = null;
@@ -139,4 +156,69 @@ export function createChatSocket({
   };
 
   return { connect, disconnect, send };
+}
+
+let sharedClient = null;
+let refCount = 0;
+let currentStatus = "idle";
+const eventListeners = new Set();
+const statusListeners = new Set();
+const reconnectListeners = new Set();
+
+function ensureSharedClient() {
+  if (sharedClient) return sharedClient;
+  sharedClient = createChatSocket({
+    onStatusChange: (status) => {
+      currentStatus = status;
+      statusListeners.forEach((cb) => cb(status));
+    },
+    onEvent: (event) => {
+      eventListeners.forEach((cb) => cb(event));
+    },
+    onReconnect: () => {
+      reconnectListeners.forEach((cb) => cb());
+    },
+  });
+  return sharedClient;
+}
+
+/**
+ * Shared ref-counted WebSocket manager so DashboardLayout, Chats, and
+ * background query sync share one WebSocket per browser tab.
+ */
+export function getSharedRealtimeClient() {
+  return {
+    acquire() {
+      refCount += 1;
+      const client = ensureSharedClient();
+      if (refCount === 1) {
+        client.connect();
+      }
+      return () => {
+        refCount = Math.max(0, refCount - 1);
+        if (refCount === 0 && sharedClient) {
+          sharedClient.disconnect();
+          sharedClient = null;
+          currentStatus = "idle";
+        }
+      };
+    },
+    subscribe({ onEvent, onStatusChange, onReconnect } = {}) {
+      if (onEvent) eventListeners.add(onEvent);
+      if (onStatusChange) {
+        statusListeners.add(onStatusChange);
+        onStatusChange(currentStatus);
+      }
+      if (onReconnect) reconnectListeners.add(onReconnect);
+
+      return () => {
+        if (onEvent) eventListeners.delete(onEvent);
+        if (onStatusChange) statusListeners.delete(onStatusChange);
+        if (onReconnect) reconnectListeners.delete(onReconnect);
+      };
+    },
+    send(payload) {
+      return sharedClient ? sharedClient.send(payload) : false;
+    },
+  };
 }

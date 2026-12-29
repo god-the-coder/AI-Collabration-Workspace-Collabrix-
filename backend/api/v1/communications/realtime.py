@@ -1,9 +1,11 @@
 import json
 import logging
+import uuid
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.db.models import F, Q
+from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
 from apps.communications.models import ConversationParticipant, ConversationType
@@ -68,6 +70,8 @@ def broadcast_message_event(event_type, message):
     )
     payload = {
         "type": event_type,
+        "event_id": str(uuid.uuid4()),
+        "timestamp": timezone.now().isoformat(),
         "conversation_id": str(conversation.id),
         "message": serialized_message,
     }
@@ -163,3 +167,46 @@ def broadcast_presence_event(user_id, peer_ids, is_online):
             )
         except Exception:
             logger.warning("Failed to broadcast presence event", exc_info=True)
+
+
+def broadcast_workspace_event(event_type, workspace_id, data=None, project_id=None):
+    """
+    Broadcast a normalized workspace/project/task/comment event to all
+    authorized workspace members over their user-scoped channel group.
+    Never raises if Redis or the channel layer is unavailable.
+    """
+    channel_layer = get_channel_layer()
+    if channel_layer is None or not workspace_id:
+        return
+
+    member_ids = list(
+        WorkspaceMember.objects
+        .filter(workspace_id=workspace_id)
+        .values_list("user_id", flat=True)
+    )
+    if not member_ids:
+        return
+
+    payload = {
+        "type": event_type,
+        "event_id": str(uuid.uuid4()),
+        "timestamp": timezone.now().isoformat(),
+        "workspace_id": str(workspace_id),
+        "project_id": str(project_id) if project_id else None,
+        "data": data or {},
+    }
+
+    for user_id in member_ids:
+        try:
+            async_to_sync(channel_layer.group_send)(
+                user_group_name(user_id),
+                {"type": "workspace.event", "payload": payload},
+            )
+        except Exception:
+            logger.warning(
+                "Failed to broadcast %s for workspace %s to user %s",
+                event_type,
+                workspace_id,
+                user_id,
+                exc_info=True,
+            )

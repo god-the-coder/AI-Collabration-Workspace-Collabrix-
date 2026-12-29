@@ -11,6 +11,7 @@ from datetime import timedelta
 from api.v1.notifications.services import NotificationService
 from apps.audit.models import EventLog, EventType, EventResourceType
 from api.v1.communications.lifecycle import ConversationLifecycleService
+from api.v1.communications.realtime import broadcast_workspace_event
 from common.cache import (
     get_or_set_isolated,
     invalidate_projects_summary,
@@ -189,6 +190,12 @@ class NewProjectService:
         )
 
         invalidate_projects_summary(user.id)
+        broadcast_workspace_event(
+            "project.created",
+            workspace.id,
+            project_id=project.id,
+            data={"project_id": str(project.id), "name": project.name},
+        )
 
         return project
 

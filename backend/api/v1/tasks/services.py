@@ -8,6 +8,7 @@ from apps.accounts.models import UserModel
 from apps.workspaces.models import WorkspaceMember, WorkspaceRole, Workspace
 from apps.projects.models import ProjectMember, Project, Milestone
 from api.v1.notifications.services import NotificationService
+from api.v1.communications.realtime import broadcast_workspace_event
 from apps.audit.models import EventLog, EventType, EventResourceType
 
 from datetime import timedelta
@@ -601,6 +602,13 @@ class TaskService:
             },
         )
 
+        broadcast_workspace_event(
+            "task.created",
+            workspace.id,
+            project_id=project.id if project else None,
+            data={"task_id": str(task.id), "title": task.title, "status": task.status},
+        )
+
         return task
 
 
@@ -769,6 +777,17 @@ class TaskActionService:
             },
         )
 
+        broadcast_workspace_event(
+            "task.updated",
+            task.workspace_id,
+            project_id=task.project_id,
+            data={
+                "task_id": str(task.id),
+                "status": task.status,
+                "updated_at": task.updated_at.isoformat() if task.updated_at else None,
+            },
+        )
+
         return task
 
     @staticmethod
@@ -921,7 +940,18 @@ class TaskActionService:
                     metadata={"project_id": str(task.project.id) if task.project else None},
                 )
 
-        return TaskDetailService.get_task_detail(user=user, task_id=task.id)
+        detailed_task = TaskDetailService.get_task_detail(user=user, task_id=task.id)
+        broadcast_workspace_event(
+            "task.updated",
+            task.workspace_id,
+            project_id=task.project_id,
+            data={
+                "task_id": str(task.id),
+                "status": task.status,
+                "updated_at": task.updated_at.isoformat() if task.updated_at else None,
+            },
+        )
+        return detailed_task
 
     @staticmethod
     @transaction.atomic
@@ -1001,6 +1031,13 @@ class TaskActionService:
             },
         )
 
+        broadcast_workspace_event(
+            "task.deleted",
+            task_workspace.id,
+            project_id=task_project.id if task_project else None,
+            data={"task_id": str(task_id)},
+        )
+
         return {
             "detail": "Task deleted successfully"
         }
@@ -1048,11 +1085,18 @@ class TaskCommentService:
             author=user,
             content=content,
         )
-        return (
+        created = (
             TaskComment.objects
             .select_related("author", "author__avatar")
             .get(id=comment.id)
         )
+        broadcast_workspace_event(
+            "comment.created",
+            task.workspace_id,
+            project_id=task.project_id,
+            data={"task_id": str(task.id), "comment_id": str(created.id)},
+        )
+        return created
 
     @staticmethod
     def update_comment(user, comment_id, content):
@@ -1070,6 +1114,12 @@ class TaskCommentService:
         comment.content = content
         comment.edited_at = timezone.now()
         comment.save(update_fields=["content", "edited_at", "updated_at"])
+        broadcast_workspace_event(
+            "comment.updated",
+            comment.task.workspace_id,
+            project_id=comment.task.project_id,
+            data={"task_id": str(comment.task_id), "comment_id": str(comment.id)},
+        )
         return comment
 
     @staticmethod
@@ -1090,5 +1140,14 @@ class TaskCommentService:
         ).exists()
         if comment.author_id != user.id and not is_admin:
             raise PermissionDenied("You do not have permission to delete this comment.")
+        ws_id = comment.task.workspace_id
+        proj_id = comment.task.project_id
+        t_id = comment.task_id
         comment.delete()
+        broadcast_workspace_event(
+            "comment.deleted",
+            ws_id,
+            project_id=proj_id,
+            data={"task_id": str(t_id), "comment_id": str(comment_id)},
+        )
         return {"detail": "Comment deleted"}

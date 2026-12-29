@@ -280,3 +280,6 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
     async def chat_event(self, event):
         await self.send_json(event["payload"])
+
+    async def workspace_event(self, event):
+        await self.send_json(event["payload"])

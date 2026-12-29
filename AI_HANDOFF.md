@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(realtime): synchronize task, project, and comment updates over shared WebSocket`.**
+  - Added `event_id` + `timestamp` to `broadcast_message_event` and added `broadcast_workspace_event` in `backend/api/v1/communications/realtime.py` (with `workspace_event` handler in `ChatConsumer`).
+  - Wired `task.created`, `task.updated`, `task.deleted`, `comment.created`, `comment.updated`, `comment.deleted`, and `project.created` broadcasts into `backend/api/v1/tasks/services.py` and `backend/api/v1/projects/services.py`.
+  - Added `frontend/src/lib/realtimeDedup.js` (`computeBackoffDelay` with jitter + `createEventDeduplicator` for `event_id` dedup and monotonic timestamp ordering) and upgraded `frontend/src/api/chatSocket.js` with `getSharedRealtimeClient()` ref-counted singleton + `online` fast-reconnect.
+  - Added `frontend/src/hooks/useRealtimeSync.js` mounted in `DashboardLayout.jsx`, migrated `Chats.jsx` to the shared socket client, and wired live task/comment refresh into `TaskDetailsDrawer.jsx`.
+  - Added `backend/api/v1/communications/test_realtime_sync.py` (multi-user WebSocket test) and `frontend/src/lib/realtimeDedup.test.js`.
 - **2026-12-29 — `feat(search): implement global search, notification pagination, and DB search indexes`.**
   - Added DB indexes (`task_ws_updated_idx`, `task_title_idx`, `proj_ws_updated_idx`, `proj_name_idx`, `ws_name_idx`) via migrations `tasks/0004`, `projects/0005`, `workspaces/0002`.
   - Added `GET /api/v1/search/` (`backend/api/v1/search/`) with strict workspace-membership isolation, category filtering (`all`, `workspaces`, `projects`, `tasks`, `users`), `limit`/`has_more` slicing, and `.only()`/`.select_related()` payload optimization (`22.08 ms` across 400+ tasks).
