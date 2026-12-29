@@ -1428,6 +1428,9 @@ function MessageBubble({
   const canEdit = isOwner && !message.is_deleted && isWithinEditWindow(message.created_at);
   const canDelete = isOwner && !message.is_deleted;
   const reactions = Array.isArray(message.reactions) ? message.reactions : [];
+  const senderNameClass = isOwner
+    ? 'text-[13px] font-semibold text-emerald-600 dark:text-emerald-400'
+    : 'text-[13px] font-semibold text-zinc-800 dark:text-zinc-200';
 
   const avatar = (
     <div className="relative h-8 w-8 shrink-0">
@@ -1459,7 +1462,7 @@ function MessageBubble({
         {avatar}
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">
-            <span className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200">
+            <span className={senderNameClass}>
               {senderName}
             </span>
             <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
@@ -1480,7 +1483,7 @@ function MessageBubble({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200">
+          <span className={senderNameClass}>
             {senderName}
           </span>
           <span className="text-[11px] text-zinc-400 dark:text-zinc-500">

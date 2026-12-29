@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(chat): highlight current user's sender name in green`.**
+  Updated `MessageBubble` in `frontend/src/pages/chats/Chats.jsx` so messages
+  owned by the authenticated user render their sender name in green
+  (`text-emerald-600 dark:text-emerald-400`) across both active and deleted
+  message states. Verified with ESLint and `npm run build`.
 - **2026-12-29 — `feat(workspaces): accept invitations from notifications and clarify email delivery`.**
   Added an authenticated notification-ID acceptance endpoint that verifies the
   notification recipient, invitation email, and workspace before reusing the
