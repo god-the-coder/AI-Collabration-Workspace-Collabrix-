@@ -44,3 +44,17 @@ class SecureContextRetrievalService:
             workspace_id=scope.workspace_id,
             candidates=candidates,
         )
+
+
+class ContextEngine(BaseContextEngine):
+    """Full context pipeline: Retrieve -> PermissionFilter -> ContextBuilder."""
+
+    def __init__(self, retrieval_service=None, builder=None):
+        from api.v1.ai.context.builder import ContextBuilder
+
+        self.retrieval_service = retrieval_service or SecureContextRetrievalService()
+        self.builder = builder or ContextBuilder()
+
+    def build_context(self, scope: ContextScope, query: str) -> dict[str, Any]:
+        authorized = self.retrieval_service.retrieve_authorized(scope, query)
+        return self.builder.build(authorized)

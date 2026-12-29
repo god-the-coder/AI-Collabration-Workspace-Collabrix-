@@ -14,7 +14,13 @@ from api.v1.ai.integrations.groq_provider import GroqProvider
 from api.v1.ai.providers.base import ProviderRequest
 from api.v1.ai.providers.factory import get_ai_provider
 from api.v1.ai.services.ai_service import AIService
-from api.v1.ai.context.engine import ContextScope, SecureContextRetrievalService
+from api.v1.ai.context.builder import ContextBuilder
+from api.v1.ai.context.engine import (
+    ContextEngine,
+    ContextScope,
+    SecureContextRetrievalService,
+)
+from api.v1.ai.prompts import PromptManager
 from api.v1.ai.context.permission_filter import PermissionFilter
 from api.v1.ai.intent import (
     IntentClassifier,
@@ -617,3 +623,100 @@ class PermissionFilterSecurityTests(TestCase):
         ctx = service.retrieve_authorized(scope, "Show tasks and chat messages")
         self.assertEqual([t["id"] for t in ctx["tasks"]], [str(self.task_a.id)])
         self.assertEqual([m["id"] for m in ctx["conversations"]], [str(self.msg_a.id)])
+
+
+class ContextBuilderAndPromptTests(SimpleTestCase):
+    def test_builder_separates_facts_and_derived_insights_and_deduplicates(self):
+        builder = ContextBuilder(max_tokens=1500)
+        payload = builder.build(
+            {
+                "user": [{"id": "u1", "username": "alice"}],
+                "workspace": [{"id": "w1", "name": "Core", "description": ""}],
+                "projects": [
+                    {"id": "p1", "name": "Alpha", "status": "ACTIVE"},
+                    {"id": "p1", "name": "Alpha", "status": "ACTIVE"},
+                ],
+                "tasks": [
+                    {"id": "t1", "title": "Overdue", "status": "TODO", "due_date": "2020-01-01"},
+                    {"id": "t2", "title": "Done", "status": "COMPLETED", "due_date": "2020-01-01"},
+                ],
+                "comments": [],
+                "activities": [],
+                "conversations": [],
+                "members": [],
+            }
+        )
+        self.assertEqual(len(payload["facts"]["projects"]), 1)
+        self.assertNotIn("description", payload["facts"]["workspace"])
+        self.assertEqual(payload["derived_insights"]["total_tasks"], 2)
+        self.assertEqual(payload["derived_insights"]["completed_tasks"], 1)
+        self.assertEqual(payload["derived_insights"]["overdue_tasks"], 1)
+        self.assertIn("generated_at", payload["metadata"])
+        self.assertFalse(payload["metadata"]["truncated"])
+
+    def test_builder_enforces_token_budget_and_marks_truncated(self):
+        builder = ContextBuilder(max_tokens=120)
+        many_messages = [
+            {"id": f"m{i}", "content": "x" * 120}
+            for i in range(15)
+        ]
+        payload = builder.build(
+            {
+                "user": [{"id": "u1", "username": "alice"}],
+                "workspace": [{"id": "w1", "name": "Core"}],
+                "conversations": many_messages,
+            }
+        )
+        self.assertTrue(payload["metadata"]["truncated"])
+        self.assertLess(len(payload["facts"]["conversations"]), 15)
+
+    def test_builder_handles_missing_context_cleanly(self):
+        payload = ContextBuilder().build({})
+        self.assertIsNone(payload["facts"]["requester"])
+        self.assertIsNone(payload["facts"]["workspace"])
+        self.assertEqual(
+            payload["metadata"]["missing_sections"],
+            ["requester", "workspace", "projects", "tasks"],
+        )
+
+    def test_prompt_manager_versions_and_rendering(self):
+        pm = PromptManager()
+        self.assertEqual(pm.list_versions(QueryIntent.GENERAL_QUESTION), ["v1", "v2"])
+
+        rendered_v1 = pm.render(QueryIntent.TASK_QUERY, "Any overdue?", {"facts": {}})
+        self.assertEqual(rendered_v1["version"], "v1")
+        self.assertIn("Any overdue?", rendered_v1["user_prompt"])
+
+        rendered_v2 = pm.render(
+            QueryIntent.GENERAL_QUESTION, "Summary please", {"facts": {}}, version="v2"
+        )
+        self.assertEqual(rendered_v2["version"], "v2")
+        self.assertIn("bullet points", rendered_v2["system_prompt"])
+
+        with self.assertRaises(ValueError):
+            pm.get_template(QueryIntent.TASK_QUERY, version="v99")
+
+
+class ContextEngineIntegrationTests(TestCase):
+    def test_context_engine_runs_retrieve_filter_and_build(self):
+        user = UserModel.objects.create_user(
+            username="eng_user", email="eng@example.com", password="Password123!"
+        )
+        ws = Workspace.objects.create(name="Eng WS", slug="eng-ws-p7", owner=user)
+        WorkspaceSetting.objects.create(workspace=ws, ai_enabled=True)
+        WorkspaceMember.objects.create(workspace=ws, user=user, role=WorkspaceRole.OWNER)
+        proj = Project.objects.create(
+            workspace=ws, owner=user, name="Engine Proj", status=ProjectStatus.ACTIVE
+        )
+        Task.objects.create(
+            workspace=ws, project=proj, created_by=user, title="Verify pipeline", status=TaskStatus.TODO
+        )
+
+        engine = ContextEngine()
+        ctx = engine.build_context(
+            ContextScope(user_id=user.id, workspace_id=ws.id),
+            "Show project and task status",
+        )
+        self.assertEqual(ctx["facts"]["workspace"]["name"], "Eng WS")
+        self.assertEqual(ctx["derived_insights"]["active_projects"], 1)
+        self.assertEqual(ctx["derived_insights"]["total_tasks"], 1)

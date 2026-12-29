@@ -7,6 +7,14 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 7 context construction and prompt orchestration`.**
+  Implemented `ContextBuilder` in `backend/api/v1/ai/context/builder.py`
+  (deduplication, field stripping, fact/insight separation, token-budget
+  trimming, timestamps/metadata, and missing-section tracking), wired
+  `ContextEngine` (`Retriever -> PermissionFilter -> ContextBuilder`) in
+  `backend/api/v1/ai/context/engine.py`, and added versioned prompt templates
+  and `PromptManager` under `backend/api/v1/ai/prompts/`. Added 5 unit and
+  integration tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 6 permission-aware context filtering`.**
   Implemented `PermissionFilter` in `backend/api/v1/ai/context/permission_filter.py`
   enforcing active user status, `WorkspaceMember` membership,
