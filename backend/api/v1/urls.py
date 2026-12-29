@@ -73,4 +73,9 @@ urlpatterns = [
         "search/",
         include("api.v1.search.urls")
     ),
+
+    path(
+        "jobs/",
+        include("api.v1.jobs.urls")
+    ),
 ]

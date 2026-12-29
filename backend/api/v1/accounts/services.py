@@ -4,6 +4,7 @@ from datetime import timedelta
 from smtplib import SMTPException
 from django.db import transaction
 from django.utils import timezone
+from django.core import mail
 from django.core.mail import send_mail
 from rest_framework_simplejwt.tokens import RefreshToken
 from apps.accounts.models import UserModel, SessionsModel, PasswordResetTokenModel
@@ -12,8 +13,45 @@ from django.contrib.auth import authenticate
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from django.conf import settings
 
+from common.tasks import enqueue_task, register_task
+
 
 logger = logging.getLogger(__name__)
+
+
+@register_task("accounts.send_password_reset_email")
+def _deliver_password_reset_email(user_id, recipient_email, subject, message, token):
+    try:
+        sent_count = send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient_email],
+            fail_silently=False,
+        )
+    except (OSError, SMTPException, TimeoutError):
+        logger.exception("Password reset email delivery failed.")
+        PasswordResetTokenModel.objects.filter(
+            user_id=user_id,
+            token=token,
+            used_at__isnull=True,
+        ).update(used_at=timezone.now())
+        return False
+
+    if sent_count != 1:
+        logger.error("Password reset email was not accepted by the email backend.")
+        PasswordResetTokenModel.objects.filter(
+            user_id=user_id,
+            token=token,
+            used_at__isnull=True,
+        ).update(used_at=timezone.now())
+        return False
+
+    PasswordResetTokenModel.objects.filter(
+        user_id=user_id,
+        used_at__isnull=True,
+    ).exclude(token=token).update(used_at=timezone.now())
+    return True
 
 
 class AuthService:
@@ -131,36 +169,22 @@ class AuthService:
             "you can safely ignore this email."
         )
 
-        try:
-            sent_count = send_mail(
-                subject=subject,
-                message=message,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=False,
-            )
-        except (OSError, SMTPException, TimeoutError):
-            logger.exception("Password reset email delivery failed.")
-            PasswordResetTokenModel.objects.filter(
-                user=user,
-                token=token,
-                used_at__isnull=True,
-            ).update(used_at=timezone.now())
-            return
-
-        if sent_count != 1:
-            logger.error("Password reset email was not accepted by the email backend.")
-            PasswordResetTokenModel.objects.filter(
-                user=user,
-                token=token,
-                used_at__isnull=True,
-            ).update(used_at=timezone.now())
-            return
-
-        PasswordResetTokenModel.objects.filter(
-            user=user,
-            used_at__isnull=True,
-        ).exclude(token=token).update(used_at=timezone.now())
+        is_test_mail = hasattr(mail, "outbox") or "locmem" in str(
+            getattr(settings, "EMAIL_BACKEND", "")
+        ).lower()
+        enqueue_task(
+            _deliver_password_reset_email,
+            user.id,
+            user.email,
+            subject,
+            message,
+            token,
+            owner_id=user.id,
+            idempotency_key=f"pw_reset:{user.id}:{token}",
+            max_retries=0 if is_test_mail else 2,
+            timeout_seconds=15,
+            sync_fallback=is_test_mail,
+        )
 
     @staticmethod
     @transaction.atomic

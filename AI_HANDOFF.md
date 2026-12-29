@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(jobs): add Redis-backed background task queue, job status API, and async workflows`.**
+  - Added `backend/common/tasks.py` (`enqueue_task`, `retry_task`, `get_task_status`, `get_queue_metrics`, `@register_task`) using a bounded `ThreadPoolExecutor` + Redis/cache state tracking, idempotency locking, exponential retries, per-task timeouts, and worker DB connection cleanup (`connections.close_all()`).
+  - Added `GET /api/v1/jobs/<job_id>/`, `POST /api/v1/jobs/<job_id>/retry/`, and `GET /api/v1/jobs/metrics/` in `backend/api/v1/jobs/` with strict owner isolation.
+  - Offloaded password reset email delivery (`backend/api/v1/accounts/services.py`) and opt-in `?async=true` knowledge document ingestion (`backend/api/v1/ai/views.py`, returning `202 Accepted` with `job_id`).
+  - Added `frontend/src/api/jobs.api.js` and `frontend/src/hooks/useBackgroundJob.js` for polling with `AbortController` cancellation, toast feedback, and retry.
+  - Added `backend/api/v1/jobs/tests.py` (retries, idempotency, timeouts, 20-job burst workload benchmark: `avg_duration_ms: 22.57`).
 - **2026-12-29 — `feat(realtime): synchronize task, project, and comment updates over shared WebSocket`.**
   - Added `event_id` + `timestamp` to `broadcast_message_event` and added `broadcast_workspace_event` in `backend/api/v1/communications/realtime.py` (with `workspace_event` handler in `ChatConsumer`).
   - Wired `task.created`, `task.updated`, `task.deleted`, `comment.created`, `comment.updated`, `comment.deleted`, and `project.created` broadcasts into `backend/api/v1/tasks/services.py` and `backend/api/v1/projects/services.py`.

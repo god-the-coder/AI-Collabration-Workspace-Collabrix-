@@ -16,7 +16,21 @@ from api.v1.ai.exceptions import (
 from api.v1.ai.intelligence import WorkspaceIntelligenceService
 from api.v1.ai.monitoring import ai_metrics
 from common.cache import cache_metrics
-from api.v1.ai.rag import DocumentIngestionService, VectorRetriever
+from api.v1.ai.rag import DocumentIngestionService
+from common.tasks import enqueue_task, register_task
+
+
+@register_task("ai.ingest_knowledge_document")
+def _ingest_knowledge_document_task(user_id, workspace_id, title, content_text=None, file_id=None, project_id=None):
+    doc = DocumentIngestionService().ingest(
+        user_id=user_id,
+        workspace_id=workspace_id,
+        title=title,
+        content_text=content_text,
+        file_id=file_id,
+        project_id=project_id,
+    )
+    return {"document_id": str(doc.id), "title": doc.title}, VectorRetriever
 from api.v1.ai.serializers import (
     AIChatRequestSerializer,
     AIConversationCreateSerializer,
@@ -164,6 +178,30 @@ class KnowledgeDocumentListCreateAPIView(APIView):
         serializer = KnowledgeDocumentIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        async_mode = (
+            str(request.query_params.get("async", "")).lower() == "true"
+            or request.data.get("async") is True
+        )
+        if async_mode:
+            job = enqueue_task(
+                _ingest_knowledge_document_task,
+                user_id=request.user.id,
+                workspace_id=str(data["workspace_id"]),
+                title=data["title"],
+                content_text=data.get("content_text"),
+                file_id=str(data["file_id"]) if data.get("file_id") else None,
+                project_id=str(data["project_id"]) if data.get("project_id") else None,
+                owner_id=request.user.id,
+                idempotency_key=f"ingest:{request.user.id}:{data['workspace_id']}:{data['title']}",
+                max_retries=2,
+                timeout_seconds=60,
+            )
+            return Response(
+                {"job_id": job["task_id"], "status": job["status"]},
+                status=status.HTTP_202_ACCEPTED,
+            )
+
         try:
             doc = DocumentIngestionService().ingest(
                 user_id=request.user.id,
