@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ui): establish design tokens and reusable UI component library`.**
+  - Added CSS custom properties for light/dark themes in `frontend/src/index.css` and shared JS tokens + `cn()` helper in `frontend/src/lib/designTokens.js`.
+  - Implemented `Button.jsx`, `Card.jsx`, `Badge.jsx`, `Modal.jsx`, `Spinner.jsx` (`Spinner`, `ErrorState`, `EmptyState`), `PageHeader.jsx` (`PageContainer`, `PageHeader`), and barrel `frontend/src/components/ui/index.js`.
+  - Refactored `frontend/src/pages/Notifications/Notifications.jsx` to adopt `PageContainer`, `PageHeader`, `Button`, and `ErrorState`.
+  - Added `frontend/src/lib/designTokens.test.js` (`node --test`).
 - **2026-12-29 — `feat(files): add checksum deduplication, streaming download, storage cleanup, and upload progress`.**
   - Added `checksum` (`SHA-256` in 64KB chunks) to `apps.files.models.File` (`files/0005_file_checksum`) for workspace-scoped duplicate-upload prevention, plus `BLOCKED_EXTENSIONS` security validation in `FileUploadSerializer`.
   - Added permission-gated streaming download `GET /api/v1/files/<file_id>/download/` (`FileDownloadAPIView` using `FileResponse`) and background storage cleanup (`_cleanup_deleted_file_storage`) on `delete_file`.

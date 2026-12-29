@@ -6,8 +6,14 @@ import {
 } from "../../hooks/queries/useNotificationsQuery";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 import { getNotificationRoute } from "../../utils/notifications";
-import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import { SkeletonCardList } from "../../components/ui/Skeleton";
+import {
+  Button,
+  ConfirmDialog,
+  ErrorState,
+  PageContainer,
+  PageHeader,
+  SkeletonCardList,
+} from "../../components/ui";
 
 const NOTIF_TYPE_CONFIG = {
   mention: {
@@ -141,39 +147,25 @@ export default function Notifications() {
   const visibleItems = filter === "unread" ? items.filter((n) => n.unread) : items;
 
   return (
-    <div className="mx-auto max-w-[800px] px-6 py-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-[24px]">
-            Notifications
-          </h1>
-          <p className="mt-1 text-[14px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-            Stay up to date with mentions, task updates, and workspace activity.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={markAllRead}
-              className="rounded-xl border border-zinc-200/70 px-4 py-2 text-[13px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.04] dark:hover:text-zinc-100"
-            >
-              Mark all as read
-            </button>
-          )}
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowClearConfirm(true)}
-              className="rounded-xl border border-zinc-200/70 px-4 py-2 text-[13px] font-medium text-zinc-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:border-red-500/30 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-            >
-              Clear all
-            </button>
-          )}
-        </div>
-      </div>
+    <PageContainer className="max-w-[800px]">
+      <PageHeader
+        title="Notifications"
+        subtitle="Stay up to date with mentions, task updates, and workspace activity."
+        actions={
+          <>
+            {unreadCount > 0 && (
+              <Button variant="secondary" onClick={markAllRead}>
+                Mark all as read
+              </Button>
+            )}
+            {items.length > 0 && (
+              <Button variant="danger" onClick={() => setShowClearConfirm(true)}>
+                Clear all
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <ConfirmDialog
         open={showClearConfirm}
@@ -223,16 +215,7 @@ export default function Notifications() {
         {isLoading ? (
           <SkeletonCardList count={5} heightClass="h-20" />
         ) : error ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-20">
-            <p className="text-[13px] text-red-500">{error}</p>
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-indigo-700"
-            >
-              Retry
-            </button>
-          </div>
+          <ErrorState message={error} onRetry={() => refetch()} />
         ) : visibleItems.length === 0 ? (
           <EmptyState unreadOnly={filter === "unread"} />
         ) : (
@@ -256,7 +239,7 @@ export default function Notifications() {
           </div>
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }
 
