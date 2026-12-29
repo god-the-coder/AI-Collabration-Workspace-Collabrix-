@@ -99,12 +99,20 @@ export default function AcceptInvitation() {
             </p>
             <Link
               to="/login"
+              state={{ from: `/invitations/${token}/accept` }}
               className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-[13.5px] font-semibold text-white shadow-[0_2px_12px_-3px_rgba(79,70,229,0.35)] transition-all duration-200 hover:-translate-y-px dark:from-indigo-500 dark:to-violet-500"
             >
               Go to Login
             </Link>
+            <Link
+              to="/register"
+              state={{ from: `/invitations/${token}/accept` }}
+              className="mt-3 inline-flex w-full items-center justify-center rounded-xl border border-zinc-200/70 px-4 py-2.5 text-[13.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
+            >
+              Create an account
+            </Link>
             <p className="mt-3 text-[12px] text-zinc-400 dark:text-zinc-500">
-              After signing in, open this invitation link again to finish joining.
+              Use the email address that received the invitation. After signing in, you’ll return here to accept it.
             </p>
           </>
         )}

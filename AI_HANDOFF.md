@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `fix(workspaces): restore invitation acceptance flow`.**
+  Fixed invitation email URLs to match `/invitations/<token>/accept`, carried
+  the invitation destination through login/registration, and made valid
+  duplicate acceptance requests idempotent while retaining invited-email
+  authorization. Covered URL delivery, case-insensitive email matching,
+  repeat acceptance, and the authenticated API path.
 - **2026-12-29 — `fix(chat): finish communication membership lifecycle gaps`.**
   Added the project-member removal API at
   `DELETE /api/v1/projects/<project_id>/members/<member_id>/`, with admin-only

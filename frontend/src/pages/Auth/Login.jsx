@@ -1,7 +1,6 @@
 
 
-import { NavLink, replace, useNavigate } from "react-router-dom";
-import { Navigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
 import { useState } from "react";
 import { extractApiError } from "../../utils/apiError";
@@ -11,7 +10,9 @@ export default function Login() {
   const login = useAuthStore((state) => state.login);
   const isLoading = useAuthStore((state) => state.isLoading);
 
-  const navigate = useNavigate("/dashboard");
+  const navigate = useNavigate();
+  const location = useLocation();
+  const invitationPath = location.state?.from;
 
   const [formData, setFormData] = useState({
     email: "",
@@ -24,7 +25,13 @@ export default function Login() {
       setError("");
       await login(formData);
 
-      navigate("/dashboard", {replace: true});
+      const destination =
+        typeof invitationPath === "string" &&
+        invitationPath.startsWith("/invitations/") &&
+        invitationPath.endsWith("/accept")
+          ? invitationPath
+          : "/dashboard";
+      navigate(destination, { replace: true });
     }
     catch (err) {
       setError(extractApiError(err, "Invalid email or password."));
@@ -183,6 +190,7 @@ export default function Login() {
                   Don&apos;t have an account?{" "}
                   <NavLink
                     to={"/register"}
+                    state={{ from: invitationPath }}
                     className="font-medium text-zinc-900 transition-colors hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400"
                   >
                     Create account

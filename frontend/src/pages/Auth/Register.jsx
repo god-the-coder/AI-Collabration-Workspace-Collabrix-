@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
 import { extractApiError } from "../../utils/apiError";
 
@@ -10,6 +10,8 @@ export default function Register() {
   const isLoading = useAuthStore((state) => state.isLoading);
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const invitationPath = location.state?.from;
 
   const [formData, setFormData] = useState({
     username: "",
@@ -26,7 +28,13 @@ export default function Register() {
       setError("");
       await register(formData);
 
-      navigate("/login", { replace: true });
+      navigate(
+        "/login",
+        {
+          replace: true,
+          state: { from: invitationPath },
+        },
+      );
     }
     catch (err) {
       setError(extractApiError(err, "Could not create your account."));
@@ -232,6 +240,7 @@ export default function Register() {
                   Already have an account?{" "}
                   <NavLink
                     to={"/login"}
+                    state={{ from: invitationPath }}
                     className="font-medium text-zinc-900 transition-colors hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400"
                   >
                     Sign in
