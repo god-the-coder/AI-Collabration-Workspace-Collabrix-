@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `fix(chat): allow configured frontend WebSocket origins`.**
+  Replaced host-only WebSocket origin validation with the explicit
+  `CORS_ALLOWED_ORIGINS` allowlist, aligning WebSocket handshakes with the
+  frontend origins already allowed for credentialed REST requests. Verified
+  with an authenticated localhost-origin WebSocket handshake regression test.
 - **2026-12-29 — `fix(workspaces): restore invitation acceptance flow`.**
   Fixed invitation email URLs to match `/invitations/<token>/accept`, carried
   the invitation destination through login/registration, and made valid
