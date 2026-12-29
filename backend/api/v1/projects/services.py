@@ -612,6 +612,40 @@ class ProjectMembersService:
         )["members"]
 
 
+    @staticmethod
+    @transaction.atomic
+    def remove_member(user, project_id, member_id):
+        project = Project.objects.filter(id=project_id).first()
+        if project is None:
+            raise NotFound("Project not found.")
+
+        requesting_membership = ProjectMember.objects.filter(
+            project=project,
+            user=user,
+        ).first()
+        if requesting_membership is None:
+            raise PermissionDenied("You don't have access to this project.")
+        if requesting_membership.role != ProjectRole.ADMIN:
+            raise PermissionDenied(
+                "Only project admins can remove members."
+            )
+
+        target_membership = ProjectMember.objects.select_related("user").filter(
+            project=project,
+            user_id=member_id,
+        ).first()
+        if target_membership is None:
+            raise NotFound("Project member not found.")
+        if target_membership.user_id == project.owner_id:
+            raise ValidationError("The project owner cannot be removed.")
+
+        target_membership.delete()
+        ConversationLifecycleService.remove_project_member(
+            project=project,
+            user=target_membership.user,
+        )
+
+
 class MilestoneService:
 
     @staticmethod

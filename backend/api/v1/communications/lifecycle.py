@@ -35,7 +35,7 @@ class ConversationLifecycleService:
 
     @staticmethod
     def remove_workspace_member(workspace, user):
-        """Remove access to every workspace and project chat in this workspace."""
+        """Remove access to every conversation in this workspace."""
         ConversationParticipant.objects.filter(
             conversation__workspace=workspace,
             user=user,

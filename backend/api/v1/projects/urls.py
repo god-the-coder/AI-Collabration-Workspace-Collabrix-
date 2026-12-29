@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import ProjectsListRetrieveAPIView, CreateProjectAPIView, ProjectDetailAPIView, ProjectOverviewAPIView
-from .views import ProjectTasksAPIView, ProjectMembersAPIView, ProjectLogoUpdateAPIView, ProjectArchiveUpdateAPIView
+from .views import ProjectTasksAPIView, ProjectMembersAPIView, ProjectMemberDetailAPIView, ProjectLogoUpdateAPIView, ProjectArchiveUpdateAPIView
 from .views import AvailableProjectMembersAPIView, ProjectMilestonesAPIView, MilestoneDetailAPIView
 from api.v1.activity.views import ProjectActivityAPIView
 
@@ -33,6 +33,10 @@ urlpatterns = [
     path(
         "<uuid:project_id>/members/",
         ProjectMembersAPIView.as_view()
+    ),
+    path(
+        "<uuid:project_id>/members/<uuid:member_id>/",
+        ProjectMemberDetailAPIView.as_view()
     ),
 
     path(

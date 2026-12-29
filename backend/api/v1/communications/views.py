@@ -6,13 +6,20 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .serializers import (
+    AIConversationSerializer,
+    AIMessageSerializer,
     ConversationListSerializer,
+    ConversationSummarySerializer,
+    CreateAIConversationSerializer,
+    CreateAIMessageSerializer,
     CreateMessageSerializer,
+    CreateDirectConversationSerializer,
     MessageSerializer,
     ReactionToggleSerializer,
     UpdateMessageSerializer,
 )
-from .services import CommunicationService
+from .ai_provider import AIProvider
+from .services import AIService, CommunicationService
 
 
 class MessageHistoryPagination(CursorPagination):
@@ -26,6 +33,92 @@ class ConversationListAPIView(APIView):
     def get(self, request):
         conversations = CommunicationService.list_conversations(request.user)
         return Response(ConversationListSerializer(conversations, many=True).data)
+
+
+class DirectConversationAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = CreateDirectConversationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        conversation, created = CommunicationService.get_or_create_direct_conversation(
+            user=request.user,
+            workspace_id=serializer.validated_data["workspace_id"],
+            recipient_id=serializer.validated_data["recipient_id"],
+        )
+        return Response(
+            ConversationListSerializer(conversation).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class AIStatusAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"configured": AIProvider.is_configured()})
+
+
+class AIConversationListAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        conversations = AIService.list_conversations(request.user)
+        return Response(AIConversationSerializer(conversations, many=True).data)
+
+    def post(self, request):
+        serializer = CreateAIConversationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        conversation = AIService.create_conversation(
+            user=request.user,
+            workspace_id=serializer.validated_data["workspace_id"],
+        )
+        return Response(
+            AIConversationSerializer(conversation).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AIConversationMessagesAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, conversation_id):
+        messages = AIService.get_messages(request.user, conversation_id)
+        return Response(AIMessageSerializer(messages, many=True).data)
+
+    def post(self, request, conversation_id):
+        serializer = CreateAIMessageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user_message, assistant_message = AIService.send_message(
+            user=request.user,
+            conversation_id=conversation_id,
+            content=serializer.validated_data["content"],
+        )
+        return Response(
+            {
+                "user_message": AIMessageSerializer(user_message).data,
+                "assistant_message": AIMessageSerializer(assistant_message).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ConversationSummaryAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, conversation_id):
+        summaries = AIService.list_summaries(request.user, conversation_id)
+        return Response(ConversationSummarySerializer(summaries, many=True).data)
+
+    def post(self, request, conversation_id):
+        summary = AIService.summarize_conversation(
+            user=request.user,
+            conversation_id=conversation_id,
+        )
+        return Response(
+            ConversationSummarySerializer(summary).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ConversationMessagesAPIView(generics.ListAPIView):

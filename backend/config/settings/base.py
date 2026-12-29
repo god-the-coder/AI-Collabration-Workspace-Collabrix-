@@ -93,6 +93,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
 REDIS_URL = config('REDIS_URL', default='')
+OPENAI_API_KEY = config('OPENAI_API_KEY', default='')
+OPENAI_MODEL = config('OPENAI_MODEL', default='gpt-4o-mini')
+OPENAI_BASE_URL = config(
+    'OPENAI_BASE_URL',
+    default='https://api.openai.com/v1',
+)
+AI_REQUEST_TIMEOUT = config('AI_REQUEST_TIMEOUT', default=25, cast=int)
 USE_IN_MEMORY_CHANNEL_LAYER = config(
     'USE_IN_MEMORY_CHANNEL_LAYER',
     default=False,

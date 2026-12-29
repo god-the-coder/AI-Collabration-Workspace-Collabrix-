@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { createChatSocket } from '../../api/chatSocket';
 import { searchConversationMessages } from '../../api/communication.api';
+import { membersWS } from '../../api/workspace.api';
 import useAuthStore from '../../store/authStore';
 import useChatStore from '../../store/chatStore';
 import { extractApiError } from '../../utils/apiError';
@@ -16,8 +17,7 @@ import { getMediaUrl } from '../../utils/media';
      - Project route:   /projects/:projectId/chats
 
    Wired to REST via useChatStore and backend/api/v1/communications/.
-   WebSockets, reactions, mentions, pins, attachments, and search are
-   intentionally deferred beyond the chat MVP.
+   WebSockets and Phase 7 chat enhancements are integrated here.
 ====================================================================== */
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -44,12 +44,19 @@ const TYPE_CONFIG = {
     text: 'text-violet-700 dark:text-violet-400',
     icon: <FolderIcon />,
   },
+  DIRECT: {
+    label: 'Direct',
+    bg: 'bg-sky-50 dark:bg-sky-500/10',
+    text: 'text-sky-700 dark:text-sky-400',
+    icon: <DirectIcon />,
+  },
 };
 
 const FILTERS = [
   { key: 'ALL', label: 'All' },
   { key: 'GENERAL', label: 'Workspace' },
   { key: 'PROJECT', label: 'Project' },
+  { key: 'DIRECT', label: 'Direct' },
 ];
 
 const AVATAR_COLORS = [
@@ -109,6 +116,9 @@ function getConversationTitle(conversation) {
   if (!conversation) return 'Conversation';
   if (conversation.conversation_type === 'PROJECT') {
     return conversation.project?.name || conversation.name || 'Project Chat';
+  }
+  if (conversation.conversation_type === 'DIRECT') {
+    return conversation.direct_user?.username || conversation.name || 'Direct message';
   }
   return conversation.workspace?.name || conversation.name || 'Workspace Chat';
 }
@@ -202,6 +212,7 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
     clearError,
     setSocketStatus,
     fetchConversations,
+    createDirectConversation,
     selectConversation,
     fetchMessages,
     loadOlderMessages,
@@ -223,6 +234,9 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [localError, setLocalError] = useState(null);
+  const [isDirectDialogOpen, setIsDirectDialogOpen] = useState(false);
+  const [isCreatingDirect, setIsCreatingDirect] = useState(false);
+  const [directDialogError, setDirectDialogError] = useState(null);
   const socketClientRef = useRef(null);
 
   // Conversations visible within the current route scope.
@@ -235,6 +249,17 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
     }
     return conversations;
   }, [conversations, isProjectScope, isWorkspaceScope, scopeProjectId, scopeWorkspaceId]);
+
+  const availableWorkspaces = useMemo(() => {
+    const workspaceById = new Map();
+    conversations.forEach((conversation) => {
+      const workspace = conversation.workspace;
+      if (workspace?.id) workspaceById.set(workspace.id, workspace);
+    });
+    return [...workspaceById.values()].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+  }, [conversations]);
 
   // Filtered list shown in the sidebar.
   const filteredConversations = useMemo(() => {
@@ -350,6 +375,22 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
     setLocalError(null);
     clearError();
     selectConversation(conversationId);
+  };
+
+  const handleCreateDirectMessage = async (workspaceId, recipientId) => {
+    setIsCreatingDirect(true);
+    setDirectDialogError(null);
+    try {
+      const conversation = await createDirectConversation(workspaceId, recipientId);
+      setActiveFilter('DIRECT');
+      setSidebarQuery('');
+      setIsDirectDialogOpen(false);
+      selectConversation(conversation.id);
+    } catch (error) {
+      setDirectDialogError(extractApiError(error));
+    } finally {
+      setIsCreatingDirect(false);
+    }
   };
 
   const handleSend = async (content, files = []) => {
@@ -493,6 +534,10 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
             searchQuery={sidebarQuery}
             onSearchChange={setSidebarQuery}
             onSelect={handleSelectConversation}
+            onNewDirectMessage={() => {
+              setDirectDialogError(null);
+              setIsDirectDialogOpen(true);
+            }}
             isLoading={isLoadingConversations}
             showWorkspaceContext={!isWorkspaceScope}
           />
@@ -552,6 +597,20 @@ function ChatsContent({ scopeWorkspaceId, scopeProjectId }) {
         )}
       </div>
 
+      {isDirectDialogOpen && (
+        <NewDirectMessageDialog
+          workspaces={availableWorkspaces}
+          defaultWorkspaceId={isWorkspaceScope ? scopeWorkspaceId : null}
+          currentUserId={currentUser?.id}
+          isSubmitting={isCreatingDirect}
+          error={directDialogError}
+          onSubmit={handleCreateDirectMessage}
+          onClose={() => {
+            if (!isCreatingDirect) setIsDirectDialogOpen(false);
+          }}
+        />
+      )}
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete message?"
@@ -579,6 +638,7 @@ function ConversationSidebar({
   searchQuery,
   onSearchChange,
   onSelect,
+  onNewDirectMessage,
   isLoading,
   showWorkspaceContext,
 }) {
@@ -586,9 +646,21 @@ function ConversationSidebar({
     <div className="flex h-full flex-col bg-white/50 backdrop-blur-sm dark:bg-[#111218]/50">
       {/* Header */}
       <div className="shrink-0 border-b border-zinc-200/70 px-4 py-4 dark:border-white/[0.06]">
-        <h1 className="text-[17px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-          Chats
-        </h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-[17px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Chats
+          </h1>
+          <button
+            type="button"
+            onClick={onNewDirectMessage}
+            aria-label="Start direct message"
+            title="Start direct message"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-50 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]"
+          >
+            <PlusIcon />
+            New message
+          </button>
+        </div>
         <p className="mt-0.5 text-[12px] text-zinc-500 dark:text-zinc-400">
           {subtitle}
         </p>
@@ -672,6 +744,205 @@ function ConversationSidebar({
   );
 }
 
+function NewDirectMessageDialog({
+  workspaces,
+  defaultWorkspaceId,
+  currentUserId,
+  isSubmitting,
+  error,
+  onSubmit,
+  onClose,
+}) {
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(
+    defaultWorkspaceId || workspaces[0]?.id || '',
+  );
+  const [members, setMembers] = useState([]);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [isLoadingMembers, setIsLoadingMembers] = useState(
+    Boolean(defaultWorkspaceId || workspaces[0]?.id),
+  );
+  const [membersError, setMembersError] = useState(null);
+
+  useEffect(() => {
+    if (!selectedWorkspaceId) return undefined;
+
+    let active = true;
+    membersWS(selectedWorkspaceId)
+      .then((response) => {
+        if (active) setMembers(response.data?.members || []);
+      })
+      .catch((requestError) => {
+        if (active) setMembersError(extractApiError(requestError));
+      })
+      .finally(() => {
+        if (active) setIsLoadingMembers(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedWorkspaceId]);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isSubmitting) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSubmitting, onClose]);
+
+  const filteredMembers = members.filter((member) => {
+    if (String(member.user_id) === String(currentUserId)) return false;
+    return member.username.toLowerCase().includes(memberQuery.trim().toLowerCase());
+  });
+  const noWorkspaces = !defaultWorkspaceId && workspaces.length === 0;
+  const showWorkspaceSelect = !defaultWorkspaceId && workspaces.length > 1;
+  const fixedWorkspaceName = defaultWorkspaceId
+    ? workspaces.find((workspace) => workspace.id === defaultWorkspaceId)?.name
+    : workspaces.length === 1
+      ? workspaces[0].name
+      : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSubmitting) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="direct-message-title"
+        className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-white/[0.08] dark:bg-[#171820]"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2
+              id="direct-message-title"
+              className="text-[16px] font-semibold text-zinc-900 dark:text-zinc-100"
+            >
+              New direct message
+            </h2>
+            <p className="mt-1 text-[12px] text-zinc-500 dark:text-zinc-400">
+              Choose a workspace member to start a private conversation.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            disabled={isSubmitting}
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
+          >
+            ×
+          </button>
+        </div>
+
+        {showWorkspaceSelect && (
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Workspace
+            </span>
+            <select
+              value={selectedWorkspaceId}
+              onChange={(event) => {
+                setSelectedWorkspaceId(event.target.value);
+                setMembers([]);
+                setMembersError(null);
+                setIsLoadingMembers(true);
+              }}
+              className="h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-[13px] text-zinc-800 outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100"
+            >
+              {workspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>
+                  {workspace.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {fixedWorkspaceName && !showWorkspaceSelect && (
+          <p className="mt-4 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            Workspace: {fixedWorkspaceName}
+          </p>
+        )}
+
+        {!noWorkspaces && (
+          <div className="mt-4">
+            <input
+              type="search"
+              value={memberQuery}
+              onChange={(event) => setMemberQuery(event.target.value)}
+              placeholder="Find a workspace member..."
+              aria-label="Find a workspace member"
+              className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[13px] text-zinc-900 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            />
+            <div className="mt-2 max-h-64 overflow-y-auto">
+              {isLoadingMembers ? (
+                <p className="px-3 py-6 text-center text-[12px] text-zinc-500">
+                  Loading workspace members...
+                </p>
+              ) : membersError ? (
+                <p role="alert" className="px-3 py-6 text-center text-[12px] text-red-600 dark:text-red-400">
+                  {membersError}
+                </p>
+              ) : filteredMembers.length === 0 ? (
+                <p className="px-3 py-6 text-center text-[12px] text-zinc-500">
+                  No other workspace members found.
+                </p>
+              ) : (
+                filteredMembers.map((member) => (
+                  <button
+                    key={member.user_id}
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => onSubmit(selectedWorkspaceId, member.user_id)}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"
+                  >
+                    {member.avatar ? (
+                      <img
+                        src={getMediaUrl(member.avatar)}
+                        alt=""
+                        className="h-9 w-9 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[11px] font-semibold text-white ${getAvatarColor(member.username)}`}>
+                        {member.initials || member.username.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-zinc-800 dark:text-zinc-100">
+                        {member.username}
+                      </span>
+                      <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {member.role}
+                      </span>
+                    </span>
+                    <DirectIcon />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {noWorkspaces && (
+          <p className="mt-5 rounded-xl bg-zinc-50 px-4 py-6 text-center text-[12px] text-zinc-500 dark:bg-white/[0.04] dark:text-zinc-400">
+            Join a workspace before starting a direct message.
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-3 text-[12px] text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ConversationListItem({
   conversation,
   isActive,
@@ -685,7 +956,7 @@ function ConversationListItem({
   );
   const showParentWorkspace =
     showWorkspaceContext &&
-    conversation.conversation_type === 'PROJECT' &&
+    ['PROJECT', 'DIRECT'].includes(conversation.conversation_type) &&
     conversation.workspace?.name;
 
   return (
@@ -980,6 +1251,7 @@ function ChatWindow({
       )}
 
       <Composer
+        key={conversation.id}
         isSending={isSending}
         onSend={onSend}
         onValidationError={onValidationError}
@@ -1002,7 +1274,9 @@ function ChatHeader({
   const subtitle =
     conversation.conversation_type === 'PROJECT' && conversation.workspace?.name
       ? conversation.workspace.name
-      : 'General workspace conversation';
+      : conversation.conversation_type === 'DIRECT'
+        ? conversation.workspace?.name || 'Direct message'
+        : 'General workspace conversation';
 
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200/70 bg-white/80 px-4 py-3 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/80 sm:px-6">
@@ -1629,8 +1903,8 @@ function NoConversationSelected({ isScopedEmpty }) {
       </p>
       <p className="mt-1 max-w-xs text-[13px] text-zinc-400 dark:text-zinc-500">
         {isScopedEmpty
-          ? 'Join a workspace or project to start chatting with your team.'
-          : 'Choose a workspace or project conversation to begin chatting.'}
+          ? 'Join a workspace or project, or start a direct message with a teammate.'
+          : 'Choose a workspace, project, or direct conversation to begin chatting.'}
       </p>
     </div>
   );
@@ -1643,6 +1917,24 @@ function SearchIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-zinc-400 dark:text-zinc-500">
       <circle cx="11" cy="11" r="8" />
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+function DirectIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 21a7 7 0 0 1 14 0" />
     </svg>
   );
 }

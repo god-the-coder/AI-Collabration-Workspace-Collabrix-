@@ -1,7 +1,13 @@
 from rest_framework import serializers
 
 from apps.accounts.models import UserModel
-from apps.communications.models import Conversation, Message, MessageReaction
+from apps.communications.models import (
+    AIMessage,
+    Conversation,
+    ConversationSummary,
+    Message,
+    MessageReaction,
+)
 from apps.files.models import AttachmentResourceType, FileAttach
 from apps.projects.models import Project
 from apps.workspaces.models import Workspace
@@ -126,6 +132,7 @@ class MessageSerializer(serializers.ModelSerializer):
 class ConversationListSerializer(serializers.ModelSerializer):
     workspace = ChatWorkspaceSerializer(read_only=True)
     project = ChatProjectSerializer(read_only=True, allow_null=True)
+    direct_user = ChatUserSerializer(read_only=True, allow_null=True)
     latest_message = serializers.SerializerMethodField()
     unread_count = serializers.IntegerField(read_only=True)
     can_moderate = serializers.BooleanField(read_only=True)
@@ -138,6 +145,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
             "conversation_type",
             "workspace",
             "project",
+            "direct_user",
             "latest_message",
             "unread_count",
             "can_moderate",
@@ -148,6 +156,56 @@ class ConversationListSerializer(serializers.ModelSerializer):
     def get_latest_message(self, obj):
         message = getattr(obj, "latest_message", None)
         return MessageSerializer(message).data if message else None
+
+
+class AIMessageSerializer(serializers.ModelSerializer):
+    sender = ChatUserSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = AIMessage
+        fields = ["id", "role", "sender", "content", "created_at"]
+
+
+class AIConversationSerializer(serializers.ModelSerializer):
+    workspace = ChatWorkspaceSerializer(read_only=True)
+    latest_message = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Conversation
+        fields = ["id", "name", "workspace", "latest_message", "created_at", "updated_at"]
+
+    def get_latest_message(self, obj):
+        messages = getattr(obj, "latest_ai_messages", None)
+        if messages is None:
+            message = obj.ai_messages.order_by("-created_at", "-id").first()
+        else:
+            message = messages[0] if messages else None
+        return AIMessageSerializer(message).data if message else None
+
+
+class ConversationSummarySerializer(serializers.ModelSerializer):
+    through_message_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = ConversationSummary
+        fields = ["id", "content", "through_message_id", "created_at"]
+
+
+class CreateAIConversationSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+
+
+class CreateAIMessageSerializer(serializers.Serializer):
+    content = serializers.CharField(
+        max_length=4000,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+
+
+class CreateDirectConversationSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+    recipient_id = serializers.UUIDField()
 
 
 class CreateMessageSerializer(serializers.Serializer):

@@ -3,6 +3,12 @@ import api from "./axios";
 export const getConversations = () =>
   api.get("v1/communications/conversations/");
 
+export const createDirectConversation = (workspaceId, recipientId) =>
+  api.post("v1/communications/conversations/direct/", {
+    workspace_id: workspaceId,
+    recipient_id: recipientId,
+  });
+
 export const getConversationMessages = (conversationId, cursor = null) =>
   api.get(`v1/communications/conversations/${conversationId}/messages/`, {
     params: cursor ? { cursor } : undefined,

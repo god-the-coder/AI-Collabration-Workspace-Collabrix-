@@ -211,6 +211,19 @@ class ProjectMembersAPIView(APIView):
             raise
 
 
+class ProjectMemberDetailAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, project_id, member_id):
+        ProjectMembersService.remove_member(
+            user=request.user,
+            project_id=project_id,
+            member_id=member_id,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class AvailableProjectMembersAPIView(APIView):
 
     permission_classes = [IsAuthenticated]
