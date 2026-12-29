@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `fix(tasks): close task drawer overflow menu on outside click or Escape`.**
+  Replaced the native `<details>` overflow menu in `DrawerHeader`
+  (`frontend/src/pages/Tasks/TaskDetailsDrawer.jsx`) with a React-controlled
+  dropdown (`menuOpen` + `menuRef`) that closes when clicking anywhere outside
+  the menu, pressing `Escape`, or selecting a menu item. Verified with
+  `npm run build`.
 - **2026-12-29 — `fix(workspaces): display workspace header member, project, and task counts`.**
   Fixed field-name mismatch in `frontend/src/components/layout/WorkSpaceLayout.jsx`
   where `WorkspaceHeader` read `workspace.members`, `workspace.projects`, and

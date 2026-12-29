@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getDetailedTask, updateTask } from '../../api/task.api';
 import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
@@ -448,6 +448,32 @@ function DrawerHeader({
   onSaveEdit,
   onClose,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   return (
     <div className="shrink-0 border-b border-zinc-200/70 bg-white/95 px-5 py-4 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 sm:px-6">
       <div className="flex items-start justify-between gap-3">
@@ -502,37 +528,48 @@ function DrawerHeader({
             </button>
           )}
 
-          <details className="relative">
-            <summary
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="More actions"
-              className="flex h-8 w-8 list-none items-center justify-center rounded-lg text-zinc-400 transition-colors marker:content-none hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-zinc-300 [&::-webkit-details-marker]:hidden"
+              aria-expanded={menuOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-zinc-300"
             >
               <MoreHorizontalIcon />
-            </summary>
+            </button>
 
-            <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-48 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/95 shadow-[0_8px_30px_-8px_rgba(24,24,27,0.14)] backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)]">
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.06] to-transparent dark:via-white/[0.1]" />
+            {menuOpen && (
+              <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-48 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/95 shadow-[0_8px_30px_-8px_rgba(24,24,27,0.14)] backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)]">
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.06] to-transparent dark:via-white/[0.1]" />
 
-              <div className="py-1.5">
-                {OVERFLOW_MENU_ITEMS.map((label) => (
-                  <div
-                    key={label}
-                    className="flex items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50/80 dark:text-zinc-300 dark:hover:bg-white/[0.04]"
+                <div className="py-1.5">
+                  {OVERFLOW_MENU_ITEMS.map((label) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex w-full items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50/80 dark:text-zinc-300 dark:hover:bg-white/[0.04]"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="h-px bg-zinc-100 dark:bg-white/[0.05]" />
+
+                <div className="py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-zinc-300 dark:hover:bg-red-500/10 dark:hover:text-red-400"
                   >
-                    {label}
-                  </div>
-                ))}
-              </div>
-
-              <div className="h-px bg-zinc-100 dark:bg-white/[0.05]" />
-
-              <div className="py-1.5">
-                <div className="flex items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-zinc-300 dark:hover:bg-red-500/10 dark:hover:text-red-400">
-                  Delete Task
+                    Delete Task
+                  </button>
                 </div>
               </div>
-            </div>
-          </details>
+            )}
+          </div>
 
           <button
             onClick={onClose}
