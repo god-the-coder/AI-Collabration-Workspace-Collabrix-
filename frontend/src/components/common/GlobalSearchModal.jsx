@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { globalSearch } from "../../api/search.api";
+import { getRecentItems, QUICK_NAV_COMMANDS } from "../../lib/navigationHistory";
 import { flattenSearchResults } from "../../lib/searchHelpers";
 import { extractApiError } from "../../utils/apiError";
 import { Skeleton } from "../ui/Skeleton";
@@ -78,10 +79,17 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
     }
   };
 
-  const flatItems = useMemo(
-    () => (query.trim() ? flattenSearchResults(data?.results) : []),
-    [query, data],
-  );
+  const flatItems = useMemo(() => {
+    if (query.trim()) {
+      return flattenSearchResults(data?.results);
+    }
+    const recent = getRecentItems(4);
+    const seen = new Set(recent.map((r) => r.to));
+    return [
+      ...recent,
+      ...QUICK_NAV_COMMANDS.filter((c) => !seen.has(c.to)),
+    ];
+  }, [query, data, isOpen]);
 
   const handleSelect = (item) => {
     if (!item?.to) return;
@@ -190,12 +198,47 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
           })}
         </div>
 
-        {/* Results */}
+        {/* Results & Command Palette */}
         <div className="max-h-[55vh] overflow-y-auto p-2">
           {!query.trim() ? (
-            <p className="px-3 py-8 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
-              Type to search across your workspaces, projects, tasks, and teammates.
-            </p>
+            <div>
+              <p className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                Quick Navigation &amp; Recent
+              </p>
+              <ul className="space-y-1">
+                {flatItems.map((item, idx) => {
+                  const isSelected = idx === activeIndex;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => handleSelect(item)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                          isSelected
+                            ? "bg-indigo-50/80 dark:bg-indigo-500/15"
+                            : "hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                            {item.title}
+                          </p>
+                          {item.subtitle && (
+                            <p className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                              {item.subtitle}
+                            </p>
+                          )}
+                        </div>
+                        <kbd className="shrink-0 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400">
+                          {item.badge}
+                        </kbd>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           ) : isLoading ? (
             <div className="space-y-2 p-2">
               {[1, 2, 3, 4].map((i) => (

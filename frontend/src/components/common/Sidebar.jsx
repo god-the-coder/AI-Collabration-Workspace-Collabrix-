@@ -5,7 +5,9 @@
    SIDEBAR DATA
 ====================================================================== */
 
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
+import { getRecentItems } from "../../lib/navigationHistory";
 import { prefetchRoute } from "../../routes/prefetch";
 
 const SIDEBAR_ITEMS = [
@@ -14,9 +16,7 @@ const SIDEBAR_ITEMS = [
   { label: "Projects",     icon: "folder",      path:"projects"},
   { label: "Tasks",        icon: "check-square", path:"tasks"},
   { label: "Chats",        icon: "message"    , path:"chats"},
-  // { label: "Documents",    icon: "file-text"  , path:"documents" },
   { label: "AI Assistant", icon: "sparkle"     , path:"ai-assistant"},
-  // { label: "Team",         icon: "users"     , path:"team"},
 ];
 
 /* =====================================================================
@@ -24,6 +24,14 @@ const SIDEBAR_ITEMS = [
 ====================================================================== */
 
 export default function Sidebar() {
+  const [recentItems, setRecentItems] = useState(() => getRecentItems(4));
+
+  useEffect(() => {
+    const syncRecent = () => setRecentItems(getRecentItems(4));
+    window.addEventListener("collabrix:recent-nav", syncRecent);
+    return () => window.removeEventListener("collabrix:recent-nav", syncRecent);
+  }, []);
+
   return (
     <aside className="hidden w-56 shrink-0 border-r border-zinc-200/70 bg-white/50 backdrop-blur-sm dark:border-white/[0.06] dark:bg-[#111218]/50 md:block lg:w-60">
       <div className="flex h-full flex-col px-3 py-4">
@@ -35,34 +43,54 @@ export default function Sidebar() {
               key={item.label}
               onMouseEnter={() => prefetchRoute(item.path)}
               onFocus={() => prefetchRoute(item.path)}
-              className={({isActive}) => `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors ${
-                isActive
-                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/[0.08] dark:text-indigo-300"
-                  : "text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
-              }`}
+              className={({ isActive }) =>
+                `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors ${
+                  isActive
+                    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/[0.1] dark:text-indigo-300"
+                    : "text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
+                }`
+              }
             >
-              <span className={item.active ? "text-indigo-500 dark:text-indigo-400" : ""}>
-                <SidebarIcon name={item.icon} />
-              </span>
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  <span className={isActive ? "text-indigo-600 dark:text-indigo-400" : ""}>
+                    <SidebarIcon name={item.icon} />
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </div>
 
-        {/* Bottom — Workspace card */}
-        {/* <div className="mt-auto">
-          <div className="rounded-xl border border-zinc-200/60 bg-zinc-50/80 px-3 py-3 dark:border-white/[0.05] dark:bg-white/[0.02]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-              Workspace
+        {/* Recent quick jumps */}
+        {recentItems.length > 0 && (
+          <div className="mt-auto border-t border-zinc-200/60 pt-3 dark:border-white/[0.06]">
+            <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+              Recent
             </p>
-            <p className="mt-1 text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
-              Product Engineering
-            </p>
-            <p className="text-[11.5px] text-zinc-400 dark:text-zinc-500">
-              8 members
-            </p>
+            <div className="space-y-0.5">
+              {recentItems.map((recent) => (
+                <NavLink
+                  key={recent.id}
+                  to={recent.to}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
+                      isActive
+                        ? "bg-indigo-50/70 font-medium text-indigo-700 dark:bg-indigo-500/[0.08] dark:text-indigo-300"
+                        : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
+                    }`
+                  }
+                >
+                  <span className="truncate">{recent.title}</span>
+                  <span className="shrink-0 text-[10px] uppercase text-zinc-400 dark:text-zinc-500">
+                    {recent.kind}
+                  </span>
+                </NavLink>
+              ))}
+            </div>
           </div>
-        </div> */}
+        )}
       </div>
     </aside>
   );

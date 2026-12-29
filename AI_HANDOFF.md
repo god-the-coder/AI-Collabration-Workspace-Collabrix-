@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(nav): add command palette quick actions, keyboard chords, and recent history`.**
+  - Added `frontend/src/lib/navigationHistory.js` (`recordRecentItem`, `getRecentItems`, `QUICK_NAV_COMMANDS`) and `frontend/src/hooks/useKeyboardShortcuts.js` (`g d`/`w`/`p`/`t`/`c`/`a`/`n`/`s` non-conflicting navigation chords mounted in `DashboardLayout.jsx`).
+  - Upgraded `frontend/src/components/common/GlobalSearchModal.jsx` (`⌘K` / `Ctrl+K`) with Recent & Quick Navigation command palette items when search input is empty.
+  - Fixed active-route icon highlighting in `frontend/src/components/common/Sidebar.jsx` and added a Recent quick-jump section populated by `WorkSpaceLayout.jsx` and `ProjectLayout.jsx`.
+  - Added `frontend/src/lib/navigationHistory.test.js` (`node --test`).
 - **2026-12-29 — `feat(ui): establish design tokens and reusable UI component library`.**
   - Added CSS custom properties for light/dark themes in `frontend/src/index.css` and shared JS tokens + `cn()` helper in `frontend/src/lib/designTokens.js`.
   - Implemented `Button.jsx`, `Card.jsx`, `Badge.jsx`, `Modal.jsx`, `Spinner.jsx` (`Spinner`, `ErrorState`, `EmptyState`), `PageHeader.jsx` (`PageContainer`, `PageHeader`), and barrel `frontend/src/components/ui/index.js`.

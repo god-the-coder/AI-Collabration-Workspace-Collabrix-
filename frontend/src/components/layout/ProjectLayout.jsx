@@ -3,6 +3,7 @@ import { Outlet, NavLink, useParams } from 'react-router-dom';
 import CreateTaskModal from '../../pages/Tasks/CreateTaskModal';
 import AddProjectMembersModal from '../../pages/Projects/AddProjectMembersModal';
 import { detailedProject, updateProjectLogo, setProjectArchived } from '../../api/project.api';
+import { recordRecentItem } from '../../lib/navigationHistory';
 import Avatar from '../common/Avatar';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { extractApiError } from '../../utils/apiError';
@@ -62,6 +63,15 @@ export default function ProjectLayout() {
         console.log("DETAILED PROJECT:", response.data);
 
         setProject(response.data);
+        if (response.data?.id && response.data?.name) {
+          recordRecentItem({
+            id: `project:${response.data.id}`,
+            kind: 'project',
+            title: response.data.name,
+            subtitle: response.data.workspace?.name || 'Project',
+            to: `/projects/${response.data.id}`,
+          });
+        }
       } catch (err) {
         console.error("Detailed project fetch error:", err);
 

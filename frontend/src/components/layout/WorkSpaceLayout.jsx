@@ -9,6 +9,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { localWS, leaveWorkspaceWS } from '../../api/workspace.api';
+import { recordRecentItem } from '../../lib/navigationHistory';
 import Avatar from '../common/Avatar';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Skeleton } from '../ui/Skeleton';
@@ -60,6 +61,15 @@ export default function WorkspaceLayout() {
 
         // console.log(resp.data);
         setWorkspace(resp.data);
+        if (resp.data?.id && resp.data?.name) {
+          recordRecentItem({
+            id: `workspace:${resp.data.id}`,
+            kind: 'workspace',
+            title: resp.data.name,
+            subtitle: 'Workspace',
+            to: `/workspaces/${resp.data.id}`,
+          });
+        }
       }
       catch (error) {
         console.log(error);
