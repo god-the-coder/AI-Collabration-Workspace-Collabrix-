@@ -3,11 +3,12 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from api.v1.ai.context.engine import ContextEngine, ContextScope
+from api.v1.ai.conversation.manager import ConversationManager
 from api.v1.ai.exceptions import AIProviderError
 from api.v1.ai.intent.classifier import IntentClassifier
 from api.v1.ai.intent.schema import QueryIntent
@@ -47,7 +48,7 @@ class BaseAIAssistant(ABC):
 
 
 class BasicAIAssistant(BaseAIAssistant):
-    """Phase 8 stateless AI Assistant orchestrating intent, context, prompts, and AI."""
+    """AI Assistant orchestrating session memory, intent, context, prompts, and AI."""
 
     def __init__(
         self,
@@ -56,25 +57,37 @@ class BasicAIAssistant(BaseAIAssistant):
         context_engine: ContextEngine | None = None,
         prompt_manager: PromptManager | None = None,
         ai_service: AIService | None = None,
+        conversation_manager: ConversationManager | None = None,
     ):
         self.ai_service = ai_service or AIService()
         self.classifier = classifier or IntentClassifier(ai_service=self.ai_service)
         self.context_engine = context_engine or ContextEngine()
         self.prompt_manager = prompt_manager or PromptManager()
+        self.conversation_manager = conversation_manager or ConversationManager()
 
     def handle_request(self, request: AssistantRequest) -> AssistantResponse:
         self._authorize_workspace(request.user_id, request.workspace_id)
-        session_id = request.conversation_id or uuid4()
+        session = self.conversation_manager.get_or_create_session(
+            user_id=request.user_id,
+            workspace_id=request.workspace_id,
+            conversation_id=request.conversation_id,
+            title=request.prompt[:80],
+        )
+        history = self.conversation_manager.get_history(session.id, request.user_id)
 
         classification = self.classifier.classify(request.prompt)
 
         if classification.intent == QueryIntent.AMBIGUOUS:
+            reply = (
+                classification.clarification_prompt
+                or "Could you clarify what you'd like to know about your workspace?"
+            )
+            self.conversation_manager.append_turn(
+                session.id, request.user_id, request.prompt, reply
+            )
             return AssistantResponse(
-                conversation_id=session_id,
-                content=(
-                    classification.clarification_prompt
-                    or "Could you clarify what you'd like to know about your workspace?"
-                ),
+                conversation_id=session.id,
+                content=reply,
                 metadata={
                     "intent": classification.intent.value,
                     "confidence": classification.confidence,
@@ -87,12 +100,16 @@ class BasicAIAssistant(BaseAIAssistant):
             )
 
         if classification.intent == QueryIntent.UNSUPPORTED:
+            reply = (
+                "I can only help with Collabrix workspace data such as tasks, "
+                "projects, team members, activity, and conversations."
+            )
+            self.conversation_manager.append_turn(
+                session.id, request.user_id, request.prompt, reply
+            )
             return AssistantResponse(
-                conversation_id=session_id,
-                content=(
-                    "I can only help with Collabrix workspace data such as tasks, "
-                    "projects, team members, activity, and conversations."
-                ),
+                conversation_id=session.id,
+                content=reply,
                 metadata={
                     "intent": classification.intent.value,
                     "confidence": classification.confidence,
@@ -109,17 +126,21 @@ class BasicAIAssistant(BaseAIAssistant):
             workspace_id=request.workspace_id,
             project_id=request.project_id,
             task_id=request.task_id,
-            conversation_id=request.conversation_id,
+            conversation_id=None,
         )
         context = self.context_engine.build_context(scope, request.prompt)
 
         if self._is_context_insufficient(classification.intent, context):
+            reply = (
+                "I don't have enough authorized workspace data matching your "
+                "request to answer that accurately."
+            )
+            self.conversation_manager.append_turn(
+                session.id, request.user_id, request.prompt, reply
+            )
             return AssistantResponse(
-                conversation_id=session_id,
-                content=(
-                    "I don't have enough authorized workspace data matching your "
-                    "request to answer that accurately."
-                ),
+                conversation_id=session.id,
+                content=reply,
                 metadata={
                     "intent": classification.intent.value,
                     "confidence": classification.confidence,
@@ -141,14 +162,20 @@ class BasicAIAssistant(BaseAIAssistant):
             prompt=rendered["user_prompt"],
             system_prompt=rendered["system_prompt"],
             context=context,
+            history=history,
         )
 
         if not provider_response.content or not provider_response.content.strip():
             raise AIProviderError("AI provider returned an empty response.")
 
+        final_content = provider_response.content.strip()
+        self.conversation_manager.append_turn(
+            session.id, request.user_id, request.prompt, final_content
+        )
+
         return AssistantResponse(
-            conversation_id=session_id,
-            content=provider_response.content.strip(),
+            conversation_id=session.id,
+            content=final_content,
             metadata={
                 "intent": classification.intent.value,
                 "confidence": classification.confidence,

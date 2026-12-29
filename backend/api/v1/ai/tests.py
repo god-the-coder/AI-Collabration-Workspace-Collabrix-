@@ -23,6 +23,7 @@ from api.v1.ai.context.engine import (
     ContextScope,
     SecureContextRetrievalService,
 )
+from api.v1.ai.conversation.manager import ConversationManager
 from api.v1.ai.prompts import PromptManager
 from api.v1.ai.context.permission_filter import PermissionFilter
 from api.v1.ai.intent import (
@@ -863,3 +864,128 @@ class BasicAIAssistantAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(res.status_code, drf_status.HTTP_504_GATEWAY_TIMEOUT)
+
+
+class ConversationManagementAndMemoryTests(APITestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="mem_alice", email="mem_alice@example.com", password="Password123!"
+        )
+        self.teammate = UserModel.objects.create_user(
+            username="mem_bob", email="mem_bob@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="Memory WS", slug="memory-ws-p9", owner=self.user
+        )
+        WorkspaceSetting.objects.create(workspace=self.ws, ai_enabled=True)
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.teammate, role=WorkspaceRole.MEMBER
+        )
+        self.proj = Project.objects.create(
+            workspace=self.ws, owner=self.user, name="Mem Proj", status=ProjectStatus.ACTIVE
+        )
+        Task.objects.create(
+            workspace=self.ws,
+            project=self.proj,
+            created_by=self.user,
+            title="Mem Task",
+            status=TaskStatus.TODO,
+        )
+        self.chat_url = reverse("ai:ai-chat")
+        self.list_url = reverse("ai:ai-conversations")
+
+    @patch("api.v1.ai.services.ai_service.AIService.generate_response")
+    def test_multi_turn_chat_persists_and_passes_history(self, mock_gen):
+        intent_json = json.dumps(
+            {
+                "intent": "TASK_QUERY",
+                "confidence": 0.9,
+                "entities": {},
+                "needs_clarification": False,
+            }
+        )
+        mock_gen.side_effect = [
+            ProviderResponse(content=intent_json, provider_name="stub", model_name="m"),
+            ProviderResponse(content="First reply about Mem Task.", provider_name="stub", model_name="m"),
+            ProviderResponse(content=intent_json, provider_name="stub", model_name="m"),
+            ProviderResponse(content="Follow-up reply.", provider_name="stub", model_name="m"),
+        ]
+        self.client.force_authenticate(user=self.user)
+
+        r1 = self.client.post(
+            self.chat_url,
+            {"workspace_id": str(self.ws.id), "prompt": "What tasks exist?"},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, drf_status.HTTP_200_OK)
+        convo_id = r1.data["conversation_id"]
+
+        r2 = self.client.post(
+            self.chat_url,
+            {
+                "workspace_id": str(self.ws.id),
+                "conversation_id": convo_id,
+                "prompt": "Tell me more about it",
+            },
+            format="json",
+        )
+        self.assertEqual(r2.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(r2.data["conversation_id"], convo_id)
+
+        fourth_call_kwargs = mock_gen.call_args_list[3].kwargs
+        self.assertEqual(
+            fourth_call_kwargs["history"],
+            [
+                {"role": "user", "content": "What tasks exist?"},
+                {"role": "assistant", "content": "First reply about Mem Task."},
+            ],
+        )
+
+    def test_conversation_list_retrieve_delete_and_ownership_isolation(self):
+        self.client.force_authenticate(user=self.user)
+        create_res = self.client.post(
+            self.list_url,
+            {"workspace_id": str(self.ws.id), "title": "My Private AI Session"},
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, drf_status.HTTP_201_CREATED)
+        convo_id = create_res.data["id"]
+
+        list_res = self.client.get(self.list_url, {"workspace_id": str(self.ws.id)})
+        self.assertEqual(list_res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+
+        detail_url = reverse("ai:ai-conversation-detail", args=[convo_id])
+
+        # Teammate in same workspace cannot access or delete someone else's AI session
+        self.client.force_authenticate(user=self.teammate)
+        self.assertEqual(
+            self.client.get(detail_url).status_code, drf_status.HTTP_403_FORBIDDEN
+        )
+        self.assertEqual(
+            self.client.delete(detail_url).status_code, drf_status.HTTP_403_FORBIDDEN
+        )
+
+        # Owner can retrieve and delete
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(
+            self.client.get(detail_url).status_code, drf_status.HTTP_200_OK
+        )
+        self.assertEqual(
+            self.client.delete(detail_url).status_code, drf_status.HTTP_200_OK
+        )
+        self.assertEqual(len(self.client.get(self.list_url).data), 0)
+
+    def test_history_trimming_respects_token_budget(self):
+        manager = ConversationManager(max_history_messages=10, max_history_tokens=100)
+        session = manager.get_or_create_session(self.user.id, self.ws.id)
+        for i in range(5):
+            manager.append_turn(session.id, self.user.id, "Q" * 120, f"A{i}" * 60)
+
+        history = manager.get_history(session.id, self.user.id)
+        total_chars = sum(len(item["content"]) for item in history)
+        self.assertLessEqual(total_chars, 400)
+        self.assertGreater(len(history), 0)

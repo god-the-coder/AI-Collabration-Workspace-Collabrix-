@@ -7,6 +7,15 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 9 conversation management and memory`.**
+  Implemented `ConversationManager` in `backend/api/v1/ai/conversation/manager.py`
+  reusing `apps.communications.models.Conversation`, `ConversationParticipant`,
+  and `AIMessage` (no duplicated models) with PostgreSQL persistence, user +
+  workspace ownership isolation, and bounded history trimming (`max_history_messages`
+  / `max_history_tokens`). Wired session memory into `BasicAIAssistant`, added
+  `GET`/`POST /api/v1/ai/conversations/` and
+  `GET`/`DELETE /api/v1/ai/conversations/<conversation_id>/`, and added 3
+  multi-turn, isolation, and trimming tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 8 basic AI assistant endpoint`.**
   Implemented `BasicAIAssistant` in `backend/api/v1/ai/assistant.py`
   orchestrating `IntentClassifier`, `ContextEngine` (`ContextRetriever` ->
