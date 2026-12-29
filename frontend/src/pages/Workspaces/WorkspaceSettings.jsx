@@ -8,6 +8,18 @@ import {
 } from '../../api/workspace.api';
 import Avatar from '../../components/common/Avatar';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { DraftRestoreBanner } from '../../components/ui/Input';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
+import { extractApiError } from '../../utils/apiError';
+import {
+  clearDraft,
+  isDraftDifferent,
+  readDraft,
+  runValidators,
+  validateRequired,
+  validateSlug,
+  writeDraft,
+} from '../../lib/formUtils';
 
 /* ======================================================================
    WorkspaceSettings.jsx
@@ -19,21 +31,6 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
    (allow member invites, default member role) are wired to the backend.
    AI Assistant / AI File Access toggles stay visual-only for now.
 ====================================================================== */
-
-const extractError = (err, fallback) => {
-  const data = err?.response?.data;
-  const errors = data?.errors;
-
-  if (typeof errors === 'string') return errors;
-  if (Array.isArray(errors)) return errors[0];
-
-  if (errors && typeof errors === 'object') {
-    const first = Object.values(errors)[0];
-    return Array.isArray(first) ? first[0] : first || fallback;
-  }
-
-  return data?.message || data?.detail || fallback;
-};
 
 export default function WorkspaceSettings() {
   const { workspaceId } = useParams();
@@ -58,10 +55,12 @@ export default function WorkspaceSettings() {
   const [isSlugEditing, setIsSlugEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [pendingDraft, setPendingDraft] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const fileInputRef = useRef(null);
+  const draftKey = workspaceId ? `collabrix:draft:workspace-settings:${workspaceId}` : null;
 
   const applyServerData = (data) => {
     setRole(data.role);
@@ -81,8 +80,30 @@ export default function WorkspaceSettings() {
     try {
       const resp = await getWorkspaceSettingsWS(workspaceId);
       applyServerData(resp.data);
+      const localDraft = readDraft(draftKey);
+      const baseline = {
+        name: resp.data.general.name || '',
+        description: resp.data.general.description || '',
+        slug: resp.data.general.slug || '',
+        allowMemberInvites: !!resp.data.preferences.allow_member_invites,
+        defaultMemberRole: resp.data.preferences.default_member_role || 'MEMBER',
+      };
+      if (
+        localDraft &&
+        isDraftDifferent(localDraft.data, baseline, [
+          'name',
+          'description',
+          'slug',
+          'allowMemberInvites',
+          'defaultMemberRole',
+        ])
+      ) {
+        setPendingDraft(localDraft.data);
+      } else {
+        setPendingDraft(null);
+      }
     } catch (err) {
-      setLoadError(extractError(err, 'Failed to load workspace settings.'));
+      setLoadError(extractApiError(err, 'Failed to load workspace settings.'));
     } finally {
       setIsLoading(false);
     }
@@ -115,6 +136,23 @@ export default function WorkspaceSettings() {
 
   const isDirty = isGeneralDirty || isPreferencesDirty;
 
+  useUnsavedChangesWarning(isOwner && isDirty);
+
+  useEffect(() => {
+    if (!isOwner || !draftKey || !saved) return undefined;
+    if (!isDirty) return undefined;
+    const timer = setTimeout(() => {
+      writeDraft(draftKey, {
+        name,
+        description,
+        slug,
+        allowMemberInvites,
+        defaultMemberRole,
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isOwner, draftKey, saved, isDirty, name, description, slug, allowMemberInvites, defaultMemberRole]);
+
   const handleLogoSelect = (file) => {
     if (!file) return;
     setLogoFile(file);
@@ -124,12 +162,26 @@ export default function WorkspaceSettings() {
 
   const handleDiscard = () => {
     if (saved) applyServerData(saved);
+    clearDraft(draftKey);
+    setPendingDraft(null);
     setSaveError(null);
     setIsSlugEditing(false);
   };
 
   const handleSave = async () => {
     if (!isOwner || !isDirty) return;
+
+    const validation = runValidators(
+      { name, slug },
+      {
+        name: (v) => validateRequired(v, 'Workspace name'),
+        slug: (v) => validateSlug(v, 'Workspace URL'),
+      },
+    );
+    if (!validation.isValid) {
+      setSaveError(Object.values(validation.errors)[0]);
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);
@@ -167,9 +219,11 @@ export default function WorkspaceSettings() {
         general: latestGeneral,
         preferences: latestPreferences,
       });
+      clearDraft(draftKey);
+      setPendingDraft(null);
       setIsSlugEditing(false);
     } catch (err) {
-      setSaveError(extractError(err, 'Failed to save changes. Please try again.'));
+      setSaveError(extractApiError(err, 'Failed to save changes. Please try again.'));
     } finally {
       setIsSaving(false);
     }
@@ -180,11 +234,12 @@ export default function WorkspaceSettings() {
     setIsDeleting(true);
     try {
       await deleteWorkspaceWS(workspaceId);
+      clearDraft(draftKey);
       setShowDeleteConfirm(false);
       navigate('/workspaces');
     } catch (err) {
       setShowDeleteConfirm(false);
-      setSaveError(extractError(err, 'Failed to delete workspace. Please try again.'));
+      setSaveError(extractApiError(err, 'Failed to delete workspace. Please try again.'));
       setIsDeleting(false);
     }
   };
@@ -220,6 +275,25 @@ export default function WorkspaceSettings() {
       {!isOwner && (
         <div className="mt-4 rounded-xl border border-amber-200/70 bg-amber-50/60 px-4 py-3 text-[12.5px] font-medium text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/[0.06] dark:text-amber-400">
           Only the workspace owner can change these settings.
+        </div>
+      )}
+
+      {isOwner && pendingDraft && (
+        <div className="mt-4">
+          <DraftRestoreBanner
+            onRestore={() => {
+              setName(pendingDraft.name ?? '');
+              setDescription(pendingDraft.description ?? '');
+              setSlug(pendingDraft.slug ?? '');
+              setAllowMemberInvites(Boolean(pendingDraft.allowMemberInvites));
+              setDefaultMemberRole(pendingDraft.defaultMemberRole || 'MEMBER');
+              setPendingDraft(null);
+            }}
+            onDiscard={() => {
+              clearDraft(draftKey);
+              setPendingDraft(null);
+            }}
+          />
         </div>
       )}
 

@@ -11,7 +11,18 @@ import {
 } from '../../api/task.api';
 import useAuthStore from '../../store/authStore';
 import { getMediaUrl } from '../../utils/media';
+import { extractApiError } from '../../utils/apiError';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { DraftRestoreBanner, SaveStatusBadge } from '../../components/ui/Input';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
+import { useAutosaveDraft } from '../../hooks/useAutosaveDraft';
+import {
+  clearDraft,
+  isDraftDifferent,
+  isDraftStale,
+  readDraft,
+  writeDraft,
+} from '../../lib/formUtils';
 
 /* ======================================================================
    TaskDetailsDrawer.jsx
@@ -204,12 +215,44 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [pendingDraft, setPendingDraft] = useState(null);
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
     priority: 'MEDIUM',
     status: 'TODO',
     due_date: '',
+  });
+
+  const taskDraftKey = taskId ? `collabrix:draft:task:${taskId}` : null;
+  const isEditDirty =
+    Boolean(task) &&
+    (editForm.title !== (task.title || '') ||
+      editForm.description !== (task.description || '') ||
+      editForm.priority !== (task.priority || 'MEDIUM') ||
+      editForm.status !== (task.status || 'TODO') ||
+      editForm.due_date !== (task.due_date ? String(task.due_date).slice(0, 10) : ''));
+
+  useUnsavedChangesWarning(isEditing && isEditDirty);
+
+  const autosave = useAutosaveDraft({
+    draftKey: taskDraftKey,
+    values: editForm,
+    isDirty: isEditing && isEditDirty && Boolean(editForm.title.trim()),
+    enabled: isEditing && Boolean(task),
+    serverUpdatedAt: task?.updated_at || null,
+    debounceMs: 1500,
+    onAutosave: async (vals) => {
+      const response = await updateTask(task.id, {
+        title: vals.title.trim(),
+        description: vals.description,
+        priority: vals.priority,
+        status: vals.status,
+        due_date: vals.due_date || null,
+      });
+      setTask(response.data);
+      onTaskUpdated?.(response.data);
+    },
   });
 
   useEffect(() => {
@@ -337,19 +380,41 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
   }
 
   const handleStartEdit = () => {
-    setEditForm({
+    const baseForm = {
       title: task.title || '',
       description: task.description || '',
       priority: task.priority || 'MEDIUM',
       status: task.status || 'TODO',
       due_date: task.due_date ? String(task.due_date).slice(0, 10) : '',
-    });
+    };
+    setEditForm(baseForm);
+    const savedDraft = readDraft(taskDraftKey);
+    if (
+      savedDraft &&
+      isDraftDifferent(savedDraft.data, baseForm, [
+        'title',
+        'description',
+        'priority',
+        'status',
+        'due_date',
+      ])
+    ) {
+      setPendingDraft({
+        data: savedDraft.data,
+        isStale: isDraftStale(savedDraft, task.updated_at),
+      });
+    } else {
+      setPendingDraft(null);
+    }
     setSaveError(null);
+    autosave.resetStatus();
     setIsEditing(true);
   };
 
   const handleCancelEdit = () => {
     setSaveError(null);
+    setPendingDraft(null);
+    autosave.discardDraft();
     setIsEditing(false);
   };
 
@@ -372,15 +437,13 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
         due_date: editForm.due_date || null,
       });
       setTask(response.data);
+      setPendingDraft(null);
+      autosave.discardDraft();
       setIsEditing(false);
       toast.success('Task updated');
       onTaskUpdated?.(response.data);
     } catch (err) {
-      const msg =
-        err?.response?.data?.title?.[0] ||
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        'Failed to update task.';
+      const msg = extractApiError(err, 'Failed to update task.');
       setSaveError(msg);
       toast.error(msg);
     } finally {
@@ -476,6 +539,18 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
           isEditing={isEditing}
           isSaving={isSaving}
           saveError={saveError}
+          autosave={autosave}
+          pendingDraft={pendingDraft}
+          onRestoreDraft={() => {
+            if (pendingDraft?.data) {
+              setEditForm((prev) => ({ ...prev, ...pendingDraft.data }));
+            }
+            setPendingDraft(null);
+          }}
+          onDiscardDraft={() => {
+            setPendingDraft(null);
+            autosave.discardDraft();
+          }}
           editForm={editForm}
           onEditFormChange={setEditForm}
           onStartEdit={handleStartEdit}
@@ -524,6 +599,7 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
 
         {activeTab === 'comments' && (
           <CommentComposer
+            taskId={task.id}
             isSubmitting={isSubmittingComment}
             onSubmit={handleAddComment}
           />
@@ -540,6 +616,10 @@ function DrawerHeader({
   isEditing,
   isSaving,
   saveError,
+  autosave,
+  pendingDraft,
+  onRestoreDraft,
+  onDiscardDraft,
   editForm,
   onEditFormChange,
   onStartEdit,
@@ -600,6 +680,11 @@ function DrawerHeader({
         <div className="flex shrink-0 items-center gap-1.5">
           {isEditing ? (
             <>
+              <SaveStatusBadge
+                status={autosave?.status}
+                errorMessage={autosave?.errorMessage}
+                onRetry={autosave?.retry}
+              />
               <button
                 type="button"
                 onClick={onCancelEdit}
@@ -723,6 +808,16 @@ function DrawerHeader({
           <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400">
             {getStatusLabel(task.status)}
           </span>
+        </div>
+      )}
+
+      {isEditing && pendingDraft && (
+        <div className="mt-2.5">
+          <DraftRestoreBanner
+            isStale={pendingDraft.isStale}
+            onRestore={onRestoreDraft}
+            onDiscard={onDiscardDraft}
+          />
         </div>
       )}
 
@@ -1183,8 +1278,29 @@ function CommentsTabContent({
   );
 }
 
-function CommentComposer({ isSubmitting, onSubmit }) {
-  const [draft, setDraft] = useState('');
+function CommentComposer({ taskId, isSubmitting, onSubmit }) {
+  const commentDraftKey = taskId ? `collabrix:draft:task-comment:${taskId}` : null;
+  const [draft, setDraft] = useState(() => {
+    const saved = readDraft(commentDraftKey);
+    return typeof saved?.data?.content === 'string' ? saved.data.content : '';
+  });
+
+  useEffect(() => {
+    const saved = readDraft(commentDraftKey);
+    setDraft(typeof saved?.data?.content === 'string' ? saved.data.content : '');
+  }, [commentDraftKey]);
+
+  useEffect(() => {
+    if (!commentDraftKey) return undefined;
+    const timer = setTimeout(() => {
+      if (draft.trim()) {
+        writeDraft(commentDraftKey, { content: draft });
+      } else {
+        clearDraft(commentDraftKey);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [commentDraftKey, draft]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1192,6 +1308,7 @@ function CommentComposer({ isSubmitting, onSubmit }) {
     const ok = await onSubmit(draft);
     if (ok) {
       setDraft('');
+      clearDraft(commentDraftKey);
     }
   };
 

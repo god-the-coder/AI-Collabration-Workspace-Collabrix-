@@ -5,6 +5,8 @@ import useAuthStore from "../../store/authStore";
 import { extractApiError } from "../../utils/apiError";
 import Avatar from "../../components/common/Avatar";
 import { Skeleton, SkeletonText } from "../../components/ui/Skeleton";
+import { useUnsavedChangesWarning } from "../../hooks/useUnsavedChangesWarning";
+import { runValidators, validateEmail, validateRequired } from "../../lib/formUtils";
 
 const EMAIL_NOTIFICATIONS = [
   { field: "email_task_assigned",         label: "Task Assigned",        description: "Get notified when a task is assigned to you." },
@@ -258,9 +260,13 @@ function ProfileSection({ profile }) {
     };
   }, [avatarPreview]);
 
-  if (!profile) return null;
+  const isDirty =
+    Boolean(profile) &&
+    (fullName !== savedFullName || email !== (profile.email || "") || !!avatarFile);
 
-  const isDirty = fullName !== savedFullName || email !== (profile.email || "") || !!avatarFile;
+  useUnsavedChangesWarning(isDirty);
+
+  if (!profile) return null;
 
   const handleAvatarSelect = (file) => {
     if (!file) return;
@@ -271,6 +277,18 @@ function ProfileSection({ profile }) {
 
   const handleSave = async () => {
     if (!isDirty) return;
+
+    const validation = runValidators(
+      { fullName, email },
+      {
+        fullName: (v) => validateRequired(v, "Full name"),
+        email: (v) => validateEmail(v, "Email"),
+      },
+    );
+    if (!validation.isValid) {
+      setError(Object.values(validation.errors)[0]);
+      return;
+    }
 
     setIsSaving(true);
     setError(null);

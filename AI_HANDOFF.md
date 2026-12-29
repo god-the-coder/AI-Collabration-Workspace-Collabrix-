@@ -7,6 +7,13 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(frontend): standardize form validation, draft persistence, and debounced autosave`.**
+  - Added `frontend/src/lib/formUtils.js` with reusable validators (`validateRequired`, `validateMinLength`, `validateMaxLength`, `validateEmail`, `validateSlug`, `runValidators`), `extractFieldErrors`, and `localStorage` draft persistence/conflict helpers (`readDraft`, `writeDraft`, `clearDraft`, `isDraftStale`, `isDraftDifferent`).
+  - Added `frontend/src/hooks/useUnsavedChangesWarning.js` (`beforeunload` guard) and `frontend/src/hooks/useAutosaveDraft.js` (debounced local draft + backend autosave with `saving`/`saved`/`error`/`conflict` states and safe retry).
+  - Implemented reusable UI components (`FormField`, `TextInput`, `TextArea`, `SaveStatusBadge`, `DraftRestoreBanner`) in `frontend/src/components/ui/Input.jsx`.
+  - Wired debounced autosave, stale-draft conflict detection, draft restoration, and comment draft persistence into `frontend/src/pages/Tasks/TaskDetailsDrawer.jsx`.
+  - Wired draft persistence/restoration, standardized validation, and `beforeunload` guards into `frontend/src/pages/Tasks/CreateTaskModal.jsx`, `frontend/src/pages/Workspaces/WorkspaceSettings.jsx`, and `frontend/src/pages/Settings/Settings.jsx`.
+  - Added `frontend/src/lib/formUtils.test.js` (`node --test`).
 - **2026-12-29 — `perf(frontend): add optimistic updates with rollback for notifications and task comments`.**
   - Extracted pure immutable notification cache reducers (`applyMarkRead`, `applyMarkAllRead`, `applyRemoveNotification`) into `frontend/src/lib/notificationOptimistic.js` (re-exported by `frontend/src/hooks/queries/useNotificationsQuery.js`).
   - Added TanStack Query optimistic updates (`cancelQueries`, snapshot + `setQueryData`, `onError` rollback + toast, `onSettled` invalidate) to `useNotificationMutations` (`markRead`, `markAllRead`, `remove`, `clearAll`).

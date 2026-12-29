@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
 import { createTask } from "../../api/task.api";
+import { DraftRestoreBanner } from "../../components/ui/Input";
+import {
+  clearDraft,
+  extractFieldErrors,
+  readDraft,
+  runValidators,
+  validateRequired,
+  writeDraft,
+} from "../../lib/formUtils";
 
 const PRIORITIES = [
   {
@@ -29,17 +38,48 @@ export default function CreateTaskModal({
   onTaskCreated,
 }) {
 
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    assignee: "",
-    priority: "MEDIUM",
-    due_date: "",
-    milestone: "",
+  const draftKey = `collabrix:draft:create-task:${workspaceId || "global"}:${projectId || "global"}`;
+
+  const [formData, setFormData] = useState(() => {
+    const saved = readDraft(draftKey);
+    if (saved?.data && (saved.data.title || saved.data.description)) {
+      return {
+        title: saved.data.title || "",
+        description: saved.data.description || "",
+        assignee: saved.data.assignee || "",
+        priority: saved.data.priority || "MEDIUM",
+        due_date: saved.data.due_date || "",
+        milestone: saved.data.milestone || "",
+      };
+    }
+    return {
+      title: "",
+      description: "",
+      assignee: "",
+      priority: "MEDIUM",
+      due_date: "",
+      milestone: "",
+    };
   });
 
+  const [restoredFromDraft, setRestoredFromDraft] = useState(() => {
+    const saved = readDraft(draftKey);
+    return Boolean(saved?.data && (saved.data.title || saved.data.description));
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const hasContent = Boolean(formData.title.trim() || formData.description.trim());
+    const timer = setTimeout(() => {
+      if (hasContent) {
+        writeDraft(draftKey, formData);
+      } else {
+        clearDraft(draftKey);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [draftKey, formData]);
 
   useEffect(() => {
 
@@ -80,9 +120,11 @@ export default function CreateTaskModal({
 
 
   const handleSubmit = async () => {
-
-    if (!formData.title.trim()) {
-      setError("Task title is required.");
+    const validation = runValidators(formData, {
+      title: (v) => validateRequired(v, "Task title"),
+    });
+    if (!validation.isValid) {
+      setError(validation.errors.title);
       return;
     }
 
@@ -134,6 +176,7 @@ export default function CreateTaskModal({
         onTaskCreated(response.data);
       }
 
+      clearDraft(draftKey);
       onClose();
 
     } catch (err) {
@@ -143,11 +186,11 @@ export default function CreateTaskModal({
         err
       );
 
-      setError(
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
+      const { formError } = extractFieldErrors(
+        err,
         "Failed to create task. Please try again."
       );
+      setError(formError);
 
     } finally {
 
@@ -221,6 +264,23 @@ export default function CreateTaskModal({
 
         <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5">
 
+          {restoredFromDraft && (
+            <DraftRestoreBanner
+              label="Restored your unsaved task draft."
+              onDiscard={() => {
+                clearDraft(draftKey);
+                setFormData({
+                  title: "",
+                  description: "",
+                  assignee: "",
+                  priority: "MEDIUM",
+                  due_date: "",
+                  milestone: "",
+                });
+                setRestoredFromDraft(false);
+              }}
+            />
+          )}
 
           {/* Error */}
 
