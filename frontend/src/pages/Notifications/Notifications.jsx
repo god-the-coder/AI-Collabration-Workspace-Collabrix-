@@ -1,13 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  getNotifications,
-  markNotificationRead,
-  markAllNotificationsRead,
-  deleteNotification,
-  clearAllNotifications,
-} from "../../api/notification.api";
-import { mapNotification } from "../../utils/notifications";
+  useNotificationMutations,
+  useNotificationsQuery,
+} from "../../hooks/queries/useNotificationsQuery";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { SkeletonCardList } from "../../components/ui/Skeleton";
@@ -69,84 +65,54 @@ const FILTERS = [
 
 export default function Notifications() {
   const navigate = useNavigate();
-  const [items, setItems] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [filter, setFilter] = useState("all");
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [isClearing, setIsClearing] = useState(false);
   const [acceptingInvitationId, setAcceptingInvitationId] = useState(null);
   const [actionError, setActionError] = useState(null);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
+  const {
+    data: items = [],
+    isLoading,
+    error: queryError,
+    refetch,
+  } = useNotificationsQuery();
+  const {
+    markRead: markReadMutation,
+    markAllRead: markAllReadMutation,
+    remove: removeMutation,
+    clearAll: clearAllMutation,
+    invalidate: invalidateNotifications,
+  } = useNotificationMutations();
 
-  async function fetchNotifications() {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const res = await getNotifications();
-      setItems((res.data?.notifications || []).map(mapNotification));
-    } catch (err) {
-      console.error("Failed to load notifications", err);
-      setError(
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        "Failed to load notifications."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }
+  const error = queryError
+    ? queryError.response?.data?.detail ||
+      queryError.response?.data?.message ||
+      "Failed to load notifications."
+    : null;
+  const isClearing = clearAllMutation.isPending;
 
   async function markOneRead(id) {
     const target = items.find((n) => n.id === id);
-    if (!target || !target.unread) return;
-
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
-    try {
-      await markNotificationRead(id);
-    } catch (err) {
-      console.error("Failed to mark notification read", err);
-      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: true } : n)));
-    }
+    if (!target || !target.unread || markReadMutation.isPending) return;
+    markReadMutation.mutate(id);
   }
 
   async function markAllRead() {
-    const previous = items;
-    setItems((prev) => prev.map((n) => ({ ...n, unread: false })));
-    try {
-      await markAllNotificationsRead();
-    } catch (err) {
-      console.error("Failed to mark all notifications read", err);
-      setItems(previous);
-    }
+    if (markAllReadMutation.isPending) return;
+    markAllReadMutation.mutate();
   }
 
   async function dismissOne(id) {
-    const previous = items;
-    setItems((prev) => prev.filter((n) => n.id !== id));
-    try {
-      await deleteNotification(id);
-    } catch (err) {
-      console.error("Failed to delete notification", err);
-      setItems(previous);
-    }
+    removeMutation.mutate(id);
   }
 
   async function clearAll() {
-    setIsClearing(true);
-    const previous = items;
+    if (clearAllMutation.isPending) return;
     try {
-      await clearAllNotifications();
-      setItems([]);
+      await clearAllMutation.mutateAsync();
       setShowClearConfirm(false);
-    } catch (err) {
-      console.error("Failed to clear notifications", err);
-      setItems(previous);
-    } finally {
-      setIsClearing(false);
+    } catch {
+      // Rollback and toast are handled by useNotificationMutations
     }
   }
 
@@ -155,11 +121,7 @@ export default function Notifications() {
     setActionError(null);
     try {
       const response = await acceptInvitationFromNotificationWS(notif.id);
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === notif.id ? { ...item, unread: false } : item
-        )
-      );
+      await invalidateNotifications();
       const workspaceId = response.data?.workspace?.id;
       navigate(workspaceId ? `/workspaces/${workspaceId}` : "/workspaces");
     } catch (err) {
@@ -264,7 +226,7 @@ export default function Notifications() {
             <p className="text-[13px] text-red-500">{error}</p>
             <button
               type="button"
-              onClick={fetchNotifications}
+              onClick={() => refetch()}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-indigo-700"
             >
               Retry

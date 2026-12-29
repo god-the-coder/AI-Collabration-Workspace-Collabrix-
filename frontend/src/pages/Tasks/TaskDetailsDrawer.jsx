@@ -429,11 +429,13 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
   };
 
   const handleDeleteComment = async (commentId) => {
+    const previousComments = comments;
+    setComments((prev) => prev.filter((item) => item.id !== commentId));
     try {
       await deleteTaskComment(commentId);
-      setComments((prev) => prev.filter((item) => item.id !== commentId));
       toast.success('Comment deleted');
     } catch (err) {
+      setComments(previousComments);
       toast.error(
         err?.response?.data?.detail || 'Failed to delete comment.'
       );

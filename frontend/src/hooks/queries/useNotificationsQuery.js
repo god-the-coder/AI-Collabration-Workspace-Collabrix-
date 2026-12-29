@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
 import {
   clearAllNotifications,
   deleteNotification,
@@ -7,7 +8,14 @@ import {
   markNotificationRead,
 } from "../../api/notification.api";
 import { queryKeys } from "../../lib/queryClient";
+import {
+  applyMarkAllRead,
+  applyMarkRead,
+  applyRemoveNotification,
+} from "../../lib/notificationOptimistic";
 import { mapNotification } from "../../utils/notifications";
+
+export { applyMarkAllRead, applyMarkRead, applyRemoveNotification };
 
 export function useNotificationsQuery() {
   return useQuery({
@@ -22,27 +30,43 @@ export function useNotificationsQuery() {
 
 export function useNotificationMutations() {
   const qc = useQueryClient();
-  const invalidate = () =>
-    qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+  const key = queryKeys.notifications.all;
+  const invalidate = () => qc.invalidateQueries({ queryKey: key });
+
+  const withOptimistic = (updater, errorMessage) => ({
+    onMutate: async (variables) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData(key);
+      qc.setQueryData(key, (current) => updater(current || [], variables));
+      return { previous };
+    },
+    onError: (_err, _variables, context) => {
+      if (context?.previous !== undefined) {
+        qc.setQueryData(key, context.previous);
+      }
+      toast.error(errorMessage);
+    },
+    onSettled: invalidate,
+  });
 
   const markRead = useMutation({
     mutationFn: (notificationId) => markNotificationRead(notificationId),
-    onSuccess: invalidate,
+    ...withOptimistic(applyMarkRead, "Failed to mark notification as read."),
   });
 
   const markAllRead = useMutation({
     mutationFn: () => markAllNotificationsRead(),
-    onSuccess: invalidate,
+    ...withOptimistic(applyMarkAllRead, "Failed to mark all notifications as read."),
   });
 
   const remove = useMutation({
     mutationFn: (notificationId) => deleteNotification(notificationId),
-    onSuccess: invalidate,
+    ...withOptimistic(applyRemoveNotification, "Failed to delete notification."),
   });
 
   const clearAll = useMutation({
     mutationFn: () => clearAllNotifications(),
-    onSuccess: invalidate,
+    ...withOptimistic(() => [], "Failed to clear notifications."),
   });
 
   return { markRead, markAllRead, remove, clearAll, invalidate };

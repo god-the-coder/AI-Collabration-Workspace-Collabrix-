@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(frontend): add optimistic updates with rollback for notifications and task comments`.**
+  - Extracted pure immutable notification cache reducers (`applyMarkRead`, `applyMarkAllRead`, `applyRemoveNotification`) into `frontend/src/lib/notificationOptimistic.js` (re-exported by `frontend/src/hooks/queries/useNotificationsQuery.js`).
+  - Added TanStack Query optimistic updates (`cancelQueries`, snapshot + `setQueryData`, `onError` rollback + toast, `onSettled` invalidate) to `useNotificationMutations` (`markRead`, `markAllRead`, `remove`, `clearAll`).
+  - Migrated `frontend/src/pages/Notifications/Notifications.jsx` from local `useState` to `useNotificationsQuery()` + `useNotificationMutations()` with `isPending` duplicate-click guards.
+  - Updated `handleDeleteComment` in `frontend/src/pages/Tasks/TaskDetailsDrawer.jsx` to optimistically remove deleted comments and roll back on error.
+  - Added `frontend/src/lib/optimisticHelpers.test.js` (`node --test`).
 - **2026-12-29 — `perf(cache): configure Redis/LocMem CACHES, invalidation, and hit-rate metrics`.**
   Configured Django `CACHES` in `backend/config/settings/base.py` (uses
   `RedisCache` when `REDIS_URL` is active, `LocMemCache` fallback locally).
