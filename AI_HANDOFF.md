@@ -7,6 +7,14 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 4 context retrieval engine`.**
+  Added modular retrievers under `backend/api/v1/ai/context/retrievers/`
+  (`user_retriever.py`, `workspace_retriever.py`, `project_retriever.py`,
+  `task_retriever.py`, `activity_retriever.py`, `conversation_retriever.py`)
+  and implemented `ContextRetriever` in `backend/api/v1/ai/context/retriever.py`
+  with selective keyword/entity routing, Phase 3 data-access delegation, and
+  fault-tolerant per-source error handling. Added 4 retrieval unit tests in
+  `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 3 context data source integration`.**
   Added modular, permission-checked, query-optimized data-access services under
   `backend/api/v1/ai/context/sources/` for all 8 Collabrix data sources:

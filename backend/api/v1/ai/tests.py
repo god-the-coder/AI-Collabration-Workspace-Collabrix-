@@ -14,6 +14,8 @@ from api.v1.ai.integrations.groq_provider import GroqProvider
 from api.v1.ai.providers.base import ProviderRequest
 from api.v1.ai.providers.factory import get_ai_provider
 from api.v1.ai.services.ai_service import AIService
+from api.v1.ai.context.engine import ContextScope
+from api.v1.ai.context.retriever import ContextRetriever
 from api.v1.ai.context.sources import (
     ActivityDataSource,
     ChatMessageDataSource,
@@ -303,3 +305,98 @@ class ContextDataSourceTests(TestCase):
         self.assertEqual(
             ChatMessageDataSource.list_messages(self.outsider.id, self.workspace.id), []
         )
+
+
+class ContextRetrieverTests(TestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="carol",
+            email="carol@example.com",
+            password="Password123!",
+        )
+        self.workspace = Workspace.objects.create(
+            name="Retriever WS",
+            slug="retriever-ws",
+            owner=self.user,
+        )
+        WorkspaceSetting.objects.create(workspace=self.workspace, ai_enabled=True)
+        WorkspaceMember.objects.create(
+            workspace=self.workspace,
+            user=self.user,
+            role=WorkspaceRole.OWNER,
+        )
+        self.project = Project.objects.create(
+            workspace=self.workspace,
+            owner=self.user,
+            name="Alpha Launch",
+            status=ProjectStatus.ACTIVE,
+        )
+        self.task = Task.objects.create(
+            workspace=self.workspace,
+            project=self.project,
+            created_by=self.user,
+            title="Ship login fix",
+            status=TaskStatus.TODO,
+        )
+        TaskComment.objects.create(
+            task=self.task,
+            author=self.user,
+            content="Ready for QA",
+        )
+        EventLog.objects.create(
+            workspace=self.workspace,
+            project=self.project,
+            actor=self.user,
+            event_type=EventType.TASK_CREATED,
+            title="Task created",
+            description="carol created Ship login fix",
+            resource_type=EventResourceType.TASK,
+            resource_id=self.task.id,
+        )
+        self.conversation = Conversation.objects.create(
+            workspace=self.workspace,
+            conversation_type=ConversationType.GENERAL,
+            name="General",
+        )
+        ConversationParticipant.objects.create(
+            conversation=self.conversation,
+            user=self.user,
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.user,
+            content="Let us ship today",
+        )
+        self.retriever = ContextRetriever()
+        self.scope = ContextScope(user_id=self.user.id, workspace_id=self.workspace.id)
+
+    def test_selective_retrieval_for_chat_query_avoids_unrelated_sources(self):
+        ctx = self.retriever.retrieve(self.scope, "Summarize recent chat messages")
+        self.assertEqual(len(ctx["user"]), 1)
+        self.assertEqual(len(ctx["workspace"]), 1)
+        self.assertEqual(len(ctx["conversations"]), 1)
+        self.assertEqual(ctx["projects"], [])
+        self.assertEqual(ctx["tasks"], [])
+        self.assertEqual(ctx["activities"], [])
+
+    def test_task_and_comment_query_retrieves_matching_tasks_and_comments(self):
+        ctx = self.retriever.retrieve(self.scope, "Check task comments for login")
+        self.assertEqual([t["title"] for t in ctx["tasks"]], ["Ship login fix"])
+        self.assertEqual([c["content"] for c in ctx["comments"]], ["Ready for QA"])
+        self.assertEqual(ctx["conversations"], [])
+
+    def test_scoped_task_id_retrieves_task_and_comments(self):
+        scoped = ContextScope(
+            user_id=self.user.id,
+            workspace_id=self.workspace.id,
+            task_id=self.task.id,
+        )
+        ctx = self.retriever.retrieve(scoped, "What is the status?")
+        self.assertEqual(len(ctx["tasks"]), 1)
+        self.assertEqual(len(ctx["comments"]), 1)
+
+    @patch("api.v1.ai.context.retriever.ProjectRetriever.retrieve", side_effect=RuntimeError("DB glitch"))
+    def test_retriever_handles_source_failure_gracefully(self, _mock_proj):
+        ctx = self.retriever.retrieve(self.scope, "Show project status")
+        self.assertEqual(ctx["projects"], [])
+        self.assertEqual(len(ctx["workspace"]), 1)
