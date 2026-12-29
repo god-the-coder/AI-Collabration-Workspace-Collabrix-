@@ -23,7 +23,7 @@ class GroqProvider(BaseAIProvider):
         self,
         *,
         api_key: str,
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "openai/gpt-oss-20b",
         base_url: str = "https://api.groq.com/openai/v1",
         timeout: int = 25,
         max_retries: int = 2,
@@ -34,7 +34,7 @@ class GroqProvider(BaseAIProvider):
             raise AIConfigurationError("GROQ_API_KEY is not configured.")
 
         self.api_key = cleaned_key
-        self.model = (model or "llama-3.3-70b-versatile").strip()
+        self.model = (model or "openai/gpt-oss-20b").strip()
         self.base_url = (base_url or "https://api.groq.com/openai/v1").rstrip("/")
         self.timeout = max(1, int(timeout))
         self.max_retries = max(0, int(max_retries))

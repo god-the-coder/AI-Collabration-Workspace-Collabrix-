@@ -3,7 +3,7 @@ import json
 import urllib.error
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.v1.ai.exceptions import (
     AIConfigurationError,
@@ -14,6 +14,32 @@ from api.v1.ai.integrations.groq_provider import GroqProvider
 from api.v1.ai.providers.base import ProviderRequest
 from api.v1.ai.providers.factory import get_ai_provider
 from api.v1.ai.services.ai_service import AIService
+from api.v1.ai.context.sources import (
+    ActivityDataSource,
+    ChatMessageDataSource,
+    ProjectDataSource,
+    TaskCommentDataSource,
+    TaskDataSource,
+    UserDataSource,
+    WorkspaceDataSource,
+    WorkspaceMemberDataSource,
+)
+from apps.accounts.models import UserModel
+from apps.audit.models import EventLog, EventResourceType, EventType
+from apps.communications.models import (
+    Conversation,
+    ConversationParticipant,
+    ConversationType,
+    Message,
+)
+from apps.projects.models import Project, ProjectStatus
+from apps.tasks.models import Task, TaskComment, TaskPriorities, TaskStatus
+from apps.workspaces.models import (
+    Workspace,
+    WorkspaceMember,
+    WorkspaceRole,
+    WorkspaceSetting,
+)
 
 
 class _FakeHTTPResponse:
@@ -131,3 +157,149 @@ class AIProviderIntegrationTests(SimpleTestCase):
         service = AIService()
         reply = service.run("Status check")
         self.assertEqual(reply, "Collabrix AI ready.")
+
+
+class ContextDataSourceTests(TestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="alice",
+            email="alice@example.com",
+            password="Password123!",
+            first_name="Alice",
+            last_name="Smith",
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="bob",
+            email="bob@example.com",
+            password="Password123!",
+        )
+        self.workspace = Workspace.objects.create(
+            name="Core Team",
+            slug="core-team-ai",
+            description="Main workspace",
+            owner=self.user,
+        )
+        WorkspaceSetting.objects.create(
+            workspace=self.workspace,
+            ai_enabled=True,
+            ai_file_access_enabled=False,
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.workspace,
+            user=self.user,
+            role=WorkspaceRole.OWNER,
+        )
+        self.active_project = Project.objects.create(
+            workspace=self.workspace,
+            owner=self.user,
+            name="Active Project",
+            status=ProjectStatus.ACTIVE,
+        )
+        self.deleted_project = Project.objects.create(
+            workspace=self.workspace,
+            owner=self.user,
+            name="Deleted Project",
+            is_deleted=True,
+        )
+        self.task = Task.objects.create(
+            workspace=self.workspace,
+            project=self.active_project,
+            created_by=self.user,
+            assignee=self.user,
+            title="Build AI Context",
+            priority=TaskPriorities.HIGH,
+            status=TaskStatus.IN_PROGRESS,
+        )
+        Task.objects.create(
+            workspace=self.workspace,
+            project=self.deleted_project,
+            created_by=self.user,
+            title="Hidden Deleted Project Task",
+        )
+        self.comment = TaskComment.objects.create(
+            task=self.task,
+            author=self.user,
+            content="Looks good so far",
+        )
+        EventLog.objects.create(
+            workspace=self.workspace,
+            project=self.active_project,
+            actor=self.user,
+            event_type=EventType.TASK_CREATED,
+            title="Task created",
+            description="alice created Build AI Context",
+            resource_type=EventResourceType.TASK,
+            resource_id=self.task.id,
+        )
+        self.conversation = Conversation.objects.create(
+            workspace=self.workspace,
+            conversation_type=ConversationType.GENERAL,
+            name="General",
+        )
+        ConversationParticipant.objects.create(
+            conversation=self.conversation,
+            user=self.user,
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.user,
+            content="Visible message",
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.user,
+            content="Deleted secret",
+            is_deleted=True,
+        )
+
+    def test_authorized_data_sources_return_expected_fields(self):
+        user_ctx = UserDataSource.get_user_context(self.user.id)
+        self.assertEqual(user_ctx["username"], "alice")
+        self.assertNotIn("password", user_ctx)
+
+        ws_ctx = WorkspaceDataSource.get_workspace_context(self.user.id, self.workspace.id)
+        self.assertEqual(ws_ctx["name"], "Core Team")
+        self.assertTrue(ws_ctx["ai_enabled"])
+
+        members = WorkspaceMemberDataSource.list_members(self.user.id, self.workspace.id)
+        self.assertEqual(len(members), 1)
+
+        projects = ProjectDataSource.list_projects(self.user.id, self.workspace.id)
+        self.assertEqual([p["name"] for p in projects], ["Active Project"])
+
+        tasks = TaskDataSource.list_tasks(self.user.id, self.workspace.id)
+        self.assertEqual([t["title"] for t in tasks], ["Build AI Context"])
+
+        comments = TaskCommentDataSource.list_comments(
+            self.user.id, self.workspace.id, task_id=self.task.id
+        )
+        self.assertEqual([c["content"] for c in comments], ["Looks good so far"])
+
+        activities = ActivityDataSource.list_activities(self.user.id, self.workspace.id)
+        self.assertEqual(len(activities), 1)
+
+        messages = ChatMessageDataSource.list_messages(self.user.id, self.workspace.id)
+        self.assertEqual([m["content"] for m in messages], ["Visible message"])
+
+    def test_unauthorized_user_and_missing_records_return_empty_or_none(self):
+        self.assertIsNone(
+            WorkspaceDataSource.get_workspace_context(self.outsider.id, self.workspace.id)
+        )
+        self.assertEqual(
+            WorkspaceMemberDataSource.list_members(self.outsider.id, self.workspace.id), []
+        )
+        self.assertEqual(
+            ProjectDataSource.list_projects(self.outsider.id, self.workspace.id), []
+        )
+        self.assertEqual(
+            TaskDataSource.list_tasks(self.outsider.id, self.workspace.id), []
+        )
+        self.assertEqual(
+            TaskCommentDataSource.list_comments(self.outsider.id, self.workspace.id), []
+        )
+        self.assertEqual(
+            ActivityDataSource.list_activities(self.outsider.id, self.workspace.id), []
+        )
+        self.assertEqual(
+            ChatMessageDataSource.list_messages(self.outsider.id, self.workspace.id), []
+        )

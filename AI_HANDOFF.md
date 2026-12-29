@@ -7,6 +7,18 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 3 context data source integration`.**
+  Added modular, permission-checked, query-optimized data-access services under
+  `backend/api/v1/ai/context/sources/` for all 8 Collabrix data sources:
+  `users.py` (`UserDataSource`), `workspaces.py` (`WorkspaceDataSource`),
+  `members.py` (`WorkspaceMemberDataSource`), `projects.py` (`ProjectDataSource`),
+  `tasks.py` (`TaskDataSource`), `comments.py` (`TaskCommentDataSource`),
+  `activities.py` (`ActivityDataSource`), and `chat.py` (`ChatMessageDataSource`).
+  All services reuse existing `apps.*` models with `select_related`/`only`,
+  exclude deleted projects/messages, and return `None`/`[]` for unauthorized or
+  missing records. Also updated default `GROQ_MODEL` to `openai/gpt-oss-20b`
+  and verified live Groq prompt-to-response generation (`GROQ_OK`) plus all 10
+  `api.v1.ai` tests.
 - **2026-12-29 — `feat(ai): implement Phase 2 AI provider integration (Groq)`.**
   Added `backend/api/v1/ai/exceptions.py` (`AIError`, `AIConfigurationError`,
   `AITimeoutError`, `AIProviderError`), `backend/api/v1/ai/integrations/groq_provider.py`

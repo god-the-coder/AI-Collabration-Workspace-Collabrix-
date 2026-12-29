@@ -95,7 +95,7 @@ ASGI_APPLICATION = 'config.asgi.application'
 REDIS_URL = config('REDIS_URL', default='')
 AI_PROVIDER = config('AI_PROVIDER', default='groq')
 GROQ_API_KEY = config('GROQ_API_KEY', default='')
-GROQ_MODEL = config('GROQ_MODEL', default='llama-3.3-70b-versatile')
+GROQ_MODEL = config('GROQ_MODEL', default='openai/gpt-oss-20b')
 GROQ_BASE_URL = config(
     'GROQ_BASE_URL',
     default='https://api.groq.com/openai/v1',
