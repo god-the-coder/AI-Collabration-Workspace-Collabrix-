@@ -146,3 +146,22 @@ class TaskUpdateAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["overview"]["assigned_to_me"], 121)
 
+    def test_projects_summary_cache_hit_and_invalidation(self):
+        from api.v1.projects.services import ProjectsListService
+        from common.cache import cache_metrics, invalidate_projects_summary
+
+        cache_metrics.reset()
+        invalidate_projects_summary(self.user.id)
+
+        first = ProjectsListService.get_projects_summary(self.user)
+        with self.assertNumQueries(0):
+            second = ProjectsListService.get_projects_summary(self.user)
+        self.assertEqual(first, second)
+
+        snap = cache_metrics.snapshot()
+        self.assertGreaterEqual(snap["hits"], 1)
+        self.assertGreaterEqual(snap["misses"], 1)
+
+        invalidate_projects_summary(self.user.id)
+        self.assertGreaterEqual(cache_metrics.snapshot()["invalidations"], 1)
+

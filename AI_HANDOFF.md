@@ -7,6 +7,16 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(cache): configure Redis/LocMem CACHES, invalidation, and hit-rate metrics`.**
+  Configured Django `CACHES` in `backend/config/settings/base.py` (uses
+  `RedisCache` when `REDIS_URL` is active, `LocMemCache` fallback locally).
+  Added `backend/common/cache.py` (`CacheMetricsRegistry`, `get_or_set_isolated`,
+  `invalidate_key`), cached active JWT session checks in
+  `backend/common/authentication.py` (30s TTL) and `ProjectsListService.get_projects_summary`
+  in `backend/api/v1/projects/services.py` (invalidated on project creation and
+  archival), wired `cache_metrics` into `backend/api/v1/ai/cache.py` and
+  `GET /api/v1/ai/metrics/`, and documented the architecture in
+  `backend/common/CACHING.md`.
 - **2026-12-29 — `perf(db): add PostgreSQL connection pooling and composite indexes`.**
   Enabled persistent PostgreSQL connections (`CONN_MAX_AGE=60`,
   `CONN_HEALTH_CHECKS=True`) in `backend/config/settings/base.py`. Added

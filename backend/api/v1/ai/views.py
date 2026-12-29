@@ -15,6 +15,7 @@ from api.v1.ai.exceptions import (
 )
 from api.v1.ai.intelligence import WorkspaceIntelligenceService
 from api.v1.ai.monitoring import ai_metrics
+from common.cache import cache_metrics
 from api.v1.ai.rag import DocumentIngestionService, VectorRetriever
 from api.v1.ai.serializers import (
     AIChatRequestSerializer,
@@ -248,10 +249,16 @@ class WorkspaceIntelligenceSummaryAPIView(APIView):
 
 
 class AIMetricsAPIView(APIView):
-    """Returns AI latency, failure, token, and estimated cost metrics."""
+    """Returns AI latency, failure, token, cost, and cache hit-rate metrics."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(ai_metrics.snapshot(), status=status.HTTP_200_OK)
+        return Response(
+            {
+                **ai_metrics.snapshot(),
+                "cache": cache_metrics.snapshot(),
+            },
+            status=status.HTTP_200_OK,
+        )
 

@@ -11,6 +11,11 @@ from datetime import timedelta
 from api.v1.notifications.services import NotificationService
 from apps.audit.models import EventLog, EventType, EventResourceType
 from api.v1.communications.lifecycle import ConversationLifecycleService
+from common.cache import (
+    get_or_set_isolated,
+    invalidate_projects_summary,
+    projects_summary_cache_key,
+)
 
 class ProjectsListService:
 
@@ -23,32 +28,39 @@ class ProjectsListService:
 
     @staticmethod
     def get_projects_summary(user):
-        now = timezone.now()
-        counts = Project.objects.filter(
-            members__user=user,
-            is_archived=False,
-            is_deleted=False,
-        ).aggregate(
-            total_projects=Count("id", distinct=True),
-            active_projects=Count(
-                "id", filter=Q(status=ProjectStatus.ACTIVE), distinct=True
-            ),
-            completed_projects=Count(
-                "id", filter=Q(status=ProjectStatus.COMPLETED), distinct=True
-            ),
-            projects_at_risk=Count(
-                "id",
-                filter=Q(due_date__lt=now)
-                & ~Q(status__in=[ProjectStatus.COMPLETED, ProjectStatus.CANCELLED]),
-                distinct=True,
-            ),
+        def _compute():
+            now = timezone.now()
+            counts = Project.objects.filter(
+                members__user=user,
+                is_archived=False,
+                is_deleted=False,
+            ).aggregate(
+                total_projects=Count("id", distinct=True),
+                active_projects=Count(
+                    "id", filter=Q(status=ProjectStatus.ACTIVE), distinct=True
+                ),
+                completed_projects=Count(
+                    "id", filter=Q(status=ProjectStatus.COMPLETED), distinct=True
+                ),
+                projects_at_risk=Count(
+                    "id",
+                    filter=Q(due_date__lt=now)
+                    & ~Q(status__in=[ProjectStatus.COMPLETED, ProjectStatus.CANCELLED]),
+                    distinct=True,
+                ),
+            )
+            return {
+                "total_projects": counts["total_projects"] or 0,
+                "active_projects": counts["active_projects"] or 0,
+                "completed_projects": counts["completed_projects"] or 0,
+                "projects_at_risk": counts["projects_at_risk"] or 0,
+            }
+
+        return get_or_set_isolated(
+            projects_summary_cache_key(user.id),
+            _compute,
+            ttl=30,
         )
-        return {
-            "total_projects": counts["total_projects"] or 0,
-            "active_projects": counts["active_projects"] or 0,
-            "completed_projects": counts["completed_projects"] or 0,
-            "projects_at_risk": counts["projects_at_risk"] or 0,
-        }
 
     @staticmethod
     def get_projects_queryset(user):
@@ -176,6 +188,8 @@ class NewProjectService:
           metadata={},
         )
 
+        invalidate_projects_summary(user.id)
+
         return project
 
 class ProjectDetailService:
@@ -293,6 +307,7 @@ class ProjectDetailService:
         project.is_archived = is_archived
         project.archived_at = timezone.now() if is_archived else None
         project.save(update_fields=["is_archived", "archived_at"])
+        invalidate_projects_summary(user.id)
 
         EventLog.objects.create(
             workspace=project.workspace,

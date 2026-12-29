@@ -5,6 +5,8 @@ from uuid import UUID
 
 from django.core.cache import cache
 
+from common.cache import cache_metrics
+
 DEFAULT_INTELLIGENCE_TTL_SECONDS = 30
 
 
@@ -23,7 +25,12 @@ def get_cached_intelligence(
     workspace_id: UUID,
     project_id: UUID | None = None,
 ) -> dict[str, Any] | None:
-    return cache.get(intelligence_cache_key(user_id, workspace_id, project_id))
+    value = cache.get(intelligence_cache_key(user_id, workspace_id, project_id))
+    if value is not None:
+        cache_metrics.record_hit()
+    else:
+        cache_metrics.record_miss()
+    return value
 
 
 def set_cached_intelligence(
@@ -42,3 +49,4 @@ def invalidate_intelligence_cache(
     project_id: UUID | None = None,
 ) -> None:
     cache.delete(intelligence_cache_key(user_id, workspace_id, project_id))
+    cache_metrics.record_invalidation()
