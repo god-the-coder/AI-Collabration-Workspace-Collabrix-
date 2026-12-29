@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `fix(workspaces): display workspace header member, project, and task counts`.**
+  Fixed field-name mismatch in `frontend/src/components/layout/WorkSpaceLayout.jsx`
+  where `WorkspaceHeader` read `workspace.members`, `workspace.projects`, and
+  `workspace.totalTasks` instead of the API's `members_count`, `projects_count`,
+  and `tasks_count`, and added a skeleton header state while loading.
 - **2026-12-29 — `feat(ui): add dynamic dashboard, login password toggle, and skeleton loading`.**
   Replaced static fixture data in `frontend/src/pages/Dashboard/Dashboard.jsx`
   with live API calls (`globalProjects`, `getGlobalTasks`, `myActivityWS`,

@@ -1,19 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useParams } from 'react-router-dom';
 import {
   UserPlus,
   MoreHorizontal,
   ChevronRight,
-  Edit3,
   Link2,
-  Settings as SettingsIcon,
   LogOut,
 } from 'lucide-react';
 import InviteWorkspaceMemberModal from '../../pages/Workspaces/InviteWorkspaceMemberModal';
 import { localWS, leaveWorkspaceWS } from '../../api/workspace.api';
 import Avatar from '../common/Avatar';
 import ConfirmDialog from '../ui/ConfirmDialog';
+import { Skeleton } from '../ui/Skeleton';
 
 
 
@@ -99,40 +98,56 @@ function Breadcrumb({workspace}) {
 
 // ─── workspace HEADER ───────────────────────────────────────────────────────
 
-function WorkspaceHeader({workspace}) {
+function WorkspaceHeader({ workspace }) {
 
   const { workspaceId } = useParams();
   const [showModal, setShowModal] = useState(false);
+
+  if (!workspace) {
+    return (
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-4">
+          <Skeleton className="h-14 w-14 shrink-0 rounded-2xl" />
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-52" />
+            <Skeleton className="h-4 w-72" />
+            <Skeleton className="h-3.5 w-60" />
+          </div>
+        </div>
+        <Skeleton className="h-10 w-36 rounded-xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
       {/* Identity */}
       <div className="flex items-start gap-4">
         <Avatar
-          src={workspace?.logo}
-          initials={workspace?.initials}
-          name={workspace?.name}
+          src={workspace.logo}
+          initials={workspace.initials}
+          name={workspace.name}
           size="lg"
         />
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[22px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-[24px]">
-              {workspace?.name}
+              {workspace.name}
             </h1>
             <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400">
-              {workspace?.role}
+              {workspace.role}
             </span>
           </div>
           <p className="mt-1 text-[13.5px] text-zinc-500 dark:text-zinc-400">
-            {workspace?.description}
+            {workspace.description}
           </p>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-zinc-500 dark:text-zinc-400">
-            <span>{workspace?.members} members</span>
+            <span>{workspace.members_count ?? 0} members</span>
             <span className="text-zinc-300 dark:text-zinc-600">&middot;</span>
-            <span>{workspace?.projects} active projects</span>
+            <span>{workspace.projects_count ?? 0} active projects</span>
             <span className="text-zinc-300 dark:text-zinc-600">&middot;</span>
-            <span>{workspace?.totalTasks} total tasks</span>
+            <span>{workspace.tasks_count ?? 0} total tasks</span>
           </div>
         </div>
       </div>
