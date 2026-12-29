@@ -86,6 +86,14 @@ class Project(UUIDModel, TimeStampedModel):
         blank=True
     )
 
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["workspace", "is_deleted", "is_archived", "status"],
+                name="proj_ws_del_arch_status_idx",
+            ),
+        ]
+
 
 class ProjectMember(UUIDModel):
     user = models.ForeignKey(

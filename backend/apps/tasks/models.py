@@ -85,14 +85,21 @@ class Task(UUIDModel, TimeStampedModel):
 
     completed_at = models.DateTimeField(null=True, blank=True)
 
-    
-    # class Meta:
-    #     constraints = [
-    #         models.UniqueConstraint(
-    #             fields=["project", "title"],
-    #             name="unique_project_tasks"
-    #         )
-    #     ]
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["assignee", "status", "due_date"],
+                name="task_assignee_status_due_idx",
+            ),
+            models.Index(
+                fields=["workspace", "status", "due_date"],
+                name="task_ws_status_due_idx",
+            ),
+            models.Index(
+                fields=["project", "status"],
+                name="task_proj_status_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.project.name if self.project else 'Workspace'})"
@@ -115,6 +122,14 @@ class TaskComment(UUIDModel, TimeStampedModel):
     content = models.TextField()
 
     edited_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["task", "created_at"],
+                name="task_comment_task_created_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.author.username} commented on {self.task.title}"

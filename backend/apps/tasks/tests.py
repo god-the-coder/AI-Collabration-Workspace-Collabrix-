@@ -122,3 +122,27 @@ class TaskUpdateAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn("overview", res.data)
 
+    def test_global_tasks_under_realistic_volume_keeps_constant_queries(self):
+        from datetime import date, timedelta
+
+        today = date.today()
+        bulk_tasks = [
+            Task(
+                workspace=self.workspace,
+                created_by=self.user,
+                assignee=self.user,
+                title=f"Bulk Task {i}",
+                status=TaskStatus.IN_PROGRESS if i % 3 else TaskStatus.COMPLETED,
+                due_date=today + timedelta(days=(i % 7) - 3),
+                completed_at=timezone.now() if i % 3 == 0 else None,
+            )
+            for i in range(120)
+        ]
+        Task.objects.bulk_create(bulk_tasks)
+
+        self.client.force_authenticate(user=self.user)
+        with self.assertNumQueries(4):
+            res = self.client.get(reverse("tasks:global_tasks"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["overview"]["assigned_to_me"], 121)
+

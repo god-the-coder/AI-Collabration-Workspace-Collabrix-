@@ -7,6 +7,15 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(db): add PostgreSQL connection pooling and composite indexes`.**
+  Enabled persistent PostgreSQL connections (`CONN_MAX_AGE=60`,
+  `CONN_HEALTH_CHECKS=True`) in `backend/config/settings/base.py`. Added
+  justified composite indexes on `Task` (`task_assignee_status_due_idx`,
+  `task_ws_status_due_idx`, `task_proj_status_idx`), `TaskComment`
+  (`task_comment_task_created_idx`), and `Project` (`proj_ws_del_arch_status_idx`)
+  with migrations `tasks/0003` and `projects/0004`. Added a 120-task volume
+  regression test in `backend/apps/tasks/tests.py` confirming `global_tasks`
+  stays at 4 queries.
 - **2026-12-29 — `perf(backend): eliminate N+1 queries, consolidate aggregates, and clean auth I/O`.**
   Removed 7 synchronous `print()` debug calls per request in
   `backend/common/authentication.py` (`CookieJWTAuthentication`). Fixed
