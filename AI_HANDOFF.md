@@ -7,6 +7,16 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 11 advanced retrieval and workspace intelligence`.**
+  Added `HybridRetriever` (`backend/api/v1/ai/intelligence/hybrid_retriever.py`)
+  combining SQL `ContextEngine` and semantic `VectorRetriever` with relevance
+  scoring, filtering, and grounded `sources` citations wired into
+  `BasicAIAssistant`. Added `WorkspaceIntelligenceService`
+  (`backend/api/v1/ai/intelligence/workspace_intelligence.py`) and
+  `POST /api/v1/ai/intelligence/summary/` separating verified `facts` from
+  `derived_insights` (risks, delays, workload imbalances, grounded
+  recommendations, and optional AI narrative) plus `sources`. Added 3 evaluation
+  tests in `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 10 knowledge base and RAG foundation`.**
   Added `apps.knowledge` (`KnowledgeDocument`, `DocumentChunk`, migration
   `0001_initial`) linked to `apps.files.models.File` (no duplicated file

@@ -13,6 +13,7 @@ from api.v1.ai.exceptions import (
     AIProviderError,
     AITimeoutError,
 )
+from api.v1.ai.intelligence import WorkspaceIntelligenceService
 from api.v1.ai.rag import DocumentIngestionService, VectorRetriever
 from api.v1.ai.serializers import (
     AIChatRequestSerializer,
@@ -22,6 +23,7 @@ from api.v1.ai.serializers import (
     KnowledgeDocumentIngestSerializer,
     KnowledgeDocumentSerializer,
     KnowledgeSearchSerializer,
+    WorkspaceIntelligenceSerializer,
 )
 from apps.knowledge.models import KnowledgeDocument
 from apps.workspaces.models import WorkspaceMember
@@ -224,4 +226,22 @@ class KnowledgeSearchAPIView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
         return Response({"results": results}, status=status.HTTP_200_OK)
+
+
+class WorkspaceIntelligenceSummaryAPIView(APIView):
+    """Generates fact-grounded workspace/project summaries, risks, and recommendations."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = WorkspaceIntelligenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        summary = WorkspaceIntelligenceService().generate_summary(
+            user_id=request.user.id,
+            workspace_id=data["workspace_id"],
+            project_id=data.get("project_id"),
+            include_ai_narrative=data.get("include_ai_narrative", True),
+        )
+        return Response(summary, status=status.HTTP_200_OK)
 

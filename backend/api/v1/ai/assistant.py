@@ -10,6 +10,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from api.v1.ai.context.engine import ContextEngine, ContextScope
 from api.v1.ai.conversation.manager import ConversationManager
 from api.v1.ai.exceptions import AIProviderError
+from api.v1.ai.intelligence.hybrid_retriever import HybridRetriever
 from api.v1.ai.intent.classifier import IntentClassifier
 from api.v1.ai.intent.schema import QueryIntent
 from api.v1.ai.prompts.manager import PromptManager
@@ -55,6 +56,7 @@ class BasicAIAssistant(BaseAIAssistant):
         *,
         classifier: IntentClassifier | None = None,
         context_engine: ContextEngine | None = None,
+        hybrid_retriever: HybridRetriever | None = None,
         prompt_manager: PromptManager | None = None,
         ai_service: AIService | None = None,
         conversation_manager: ConversationManager | None = None,
@@ -62,6 +64,9 @@ class BasicAIAssistant(BaseAIAssistant):
         self.ai_service = ai_service or AIService()
         self.classifier = classifier or IntentClassifier(ai_service=self.ai_service)
         self.context_engine = context_engine or ContextEngine()
+        self.hybrid_retriever = hybrid_retriever or HybridRetriever(
+            context_engine=self.context_engine
+        )
         self.prompt_manager = prompt_manager or PromptManager()
         self.conversation_manager = conversation_manager or ConversationManager()
 
@@ -128,9 +133,12 @@ class BasicAIAssistant(BaseAIAssistant):
             task_id=request.task_id,
             conversation_id=None,
         )
-        context = self.context_engine.build_context(scope, request.prompt)
+        hybrid_result = self.hybrid_retriever.retrieve(scope, request.prompt)
+        context = hybrid_result.context
 
-        if self._is_context_insufficient(classification.intent, context):
+        if self._is_context_insufficient(
+            classification.intent, context, hybrid_result.document_chunks
+        ):
             reply = (
                 "I don't have enough authorized workspace data matching your "
                 "request to answer that accurately."
@@ -149,6 +157,7 @@ class BasicAIAssistant(BaseAIAssistant):
                     "provider_name": None,
                     "model_name": None,
                     "context_metadata": context.get("metadata"),
+                    "sources": [],
                 },
             )
 
@@ -184,6 +193,7 @@ class BasicAIAssistant(BaseAIAssistant):
                 "provider_name": provider_response.provider_name,
                 "model_name": provider_response.model_name,
                 "context_metadata": context.get("metadata"),
+                "sources": hybrid_result.sources,
             },
         )
 
@@ -208,13 +218,17 @@ class BasicAIAssistant(BaseAIAssistant):
             raise PermissionDenied("AI is disabled for this workspace.")
 
     @staticmethod
-    def _is_context_insufficient(intent: QueryIntent, context: dict[str, Any]) -> bool:
+    def _is_context_insufficient(
+        intent: QueryIntent,
+        context: dict[str, Any],
+        document_chunks: list[dict[str, Any]] | None = None,
+    ) -> bool:
         facts = context.get("facts") or {}
         if not facts.get("workspace"):
             return True
 
         counts = (context.get("metadata") or {}).get("item_counts") or {}
-        total_items = sum(counts.values())
+        total_items = sum(counts.values()) + len(document_chunks or [])
         if total_items == 0 and intent != QueryIntent.WORKSPACE_OVERVIEW:
             return True
         return False

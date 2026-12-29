@@ -24,6 +24,7 @@ from api.v1.ai.context.engine import (
     SecureContextRetrievalService,
 )
 from api.v1.ai.conversation.manager import ConversationManager
+from api.v1.ai.intelligence import HybridRetriever, WorkspaceIntelligenceService
 from api.v1.ai.rag import (
     BaseEmbeddingProvider,
     DocumentIngestionService,
@@ -1142,3 +1143,85 @@ class KnowledgeBaseAndRAGTests(APITestCase):
             reverse("ai:ai-knowledge-document-detail", args=[doc_id])
         )
         self.assertEqual(del_res.status_code, drf_status.HTTP_200_OK)
+
+
+class HybridRetrievalAndIntelligenceTests(APITestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="int_alice", email="int_alice@example.com", password="Password123!"
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="int_bob", email="int_bob@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="Intel WS", slug="intel-ws-p11", owner=self.user
+        )
+        WorkspaceSetting.objects.create(
+            workspace=self.ws, ai_enabled=True, ai_file_access_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        self.proj = Project.objects.create(
+            workspace=self.ws,
+            owner=self.user,
+            name="Payment Gateway",
+            status=ProjectStatus.AT_RISK,
+        )
+        self.overdue_task = Task.objects.create(
+            workspace=self.ws,
+            project=self.proj,
+            created_by=self.user,
+            title="Fix Stripe webhook",
+            priority=TaskPriorities.CRITICAL,
+            status=TaskStatus.IN_PROGRESS,
+            due_date="2020-01-01",
+        )
+        embed_svc = EmbeddingService(provider=_FakeEmbeddingProvider())
+        DocumentIngestionService(embedding_service=embed_svc).ingest(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            project_id=self.proj.id,
+            title="Auth & Webhook Decision",
+            content_text="Authentication uses JWT and Stripe webhook verifies HMAC.",
+        )
+        self.embed_svc = embed_svc
+
+    def test_hybrid_retriever_combines_sql_and_rag_with_source_references(self):
+        retriever = HybridRetriever(
+            vector_retriever=VectorRetriever(embedding_service=self.embed_svc)
+        )
+        scope = ContextScope(user_id=self.user.id, workspace_id=self.ws.id)
+        result = retriever.retrieve(scope, "Check auth task status and Stripe webhook")
+        source_types = {src["source_type"] for src in result.sources}
+        self.assertIn("task", source_types)
+        self.assertIn("knowledge_chunk", source_types)
+        self.assertGreater(len(result.document_chunks), 0)
+
+    @patch("api.v1.ai.services.ai_service.AIService.run", return_value="Executive summary: 1 AT_RISK project.")
+    def test_workspace_intelligence_separates_facts_risks_and_recommendations(self, _mock_run):
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            reverse("ai:ai-intelligence-summary"),
+            {"workspace_id": str(self.ws.id)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(len(res.data["facts"]["overdue_tasks"]), 1)
+        self.assertEqual(len(res.data["facts"]["at_risk_projects"]), 1)
+        self.assertGreater(len(res.data["derived_insights"]["risks"]), 0)
+        self.assertGreater(len(res.data["derived_insights"]["recommendations"]), 0)
+        self.assertEqual(
+            res.data["derived_insights"]["ai_summary"],
+            "Executive summary: 1 AT_RISK project.",
+        )
+        self.assertGreater(len(res.data["sources"]), 0)
+
+    def test_workspace_intelligence_blocks_unauthorized_user(self):
+        self.client.force_authenticate(user=self.outsider)
+        res = self.client.post(
+            reverse("ai:ai-intelligence-summary"),
+            {"workspace_id": str(self.ws.id)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_403_FORBIDDEN)

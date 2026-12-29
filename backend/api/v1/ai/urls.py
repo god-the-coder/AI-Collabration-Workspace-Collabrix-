@@ -9,6 +9,7 @@ from api.v1.ai.views import (
     KnowledgeDocumentDetailAPIView,
     KnowledgeDocumentListCreateAPIView,
     KnowledgeSearchAPIView,
+    WorkspaceIntelligenceSummaryAPIView,
 )
 
 app_name = "ai"
@@ -39,5 +40,10 @@ urlpatterns = [
         "knowledge/search/",
         KnowledgeSearchAPIView.as_view(),
         name="ai-knowledge-search",
+    ),
+    path(
+        "intelligence/summary/",
+        WorkspaceIntelligenceSummaryAPIView.as_view(),
+        name="ai-intelligence-summary",
     ),
 ]

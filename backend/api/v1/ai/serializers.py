@@ -86,3 +86,10 @@ class KnowledgeSearchSerializer(serializers.Serializer):
     top_k = serializers.IntegerField(required=False, default=5, min_value=1, max_value=20)
     project_id = serializers.UUIDField(required=False, allow_null=True)
 
+
+class WorkspaceIntelligenceSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+    project_id = serializers.UUIDField(required=False, allow_null=True)
+    include_ai_narrative = serializers.BooleanField(required=False, default=True)
+
+
