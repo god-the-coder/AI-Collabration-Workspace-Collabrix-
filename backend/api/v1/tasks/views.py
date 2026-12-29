@@ -6,11 +6,13 @@ from rest_framework.exceptions import ValidationError, PermissionDenied, NotFoun
 
 from apps.workspaces.models import Workspace
 
-from api.v1.tasks.services import TaskActionService, TaskService
+from api.v1.tasks.services import TaskActionService, TaskService, TaskCommentService
 from api.v1.tasks.serializers import (
     CreateTaskSerializer,
     CreateTaskResponseSerializer,
     UpdateTaskSerializer,
+    TaskCommentSerializer,
+    TaskCommentInputSerializer,
 )
 from api.v1.projects.serializers import TaskCardSerializer
 
@@ -139,4 +141,41 @@ class TaskDetailAPIView(APIView):
             serializer.data,
             status=status.HTTP_200_OK,
         )
+
+
+class TaskCommentsAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, task_id):
+        comments = TaskCommentService.list_comments(user=request.user, task_id=task_id)
+        return Response(TaskCommentSerializer(comments, many=True).data, status=status.HTTP_200_OK)
+
+    def post(self, request, task_id):
+        serializer = TaskCommentInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        comment = TaskCommentService.create_comment(
+            user=request.user,
+            task_id=task_id,
+            content=serializer.validated_data["content"],
+        )
+        return Response(TaskCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
+
+
+class TaskCommentDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, comment_id):
+        serializer = TaskCommentInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        comment = TaskCommentService.update_comment(
+            user=request.user,
+            comment_id=comment_id,
+            content=serializer.validated_data["content"],
+        )
+        return Response(TaskCommentSerializer(comment).data, status=status.HTTP_200_OK)
+
+    def delete(self, request, comment_id):
+        result = TaskCommentService.delete_comment(user=request.user, comment_id=comment_id)
+        return Response(result, status=status.HTTP_200_OK)
+
 

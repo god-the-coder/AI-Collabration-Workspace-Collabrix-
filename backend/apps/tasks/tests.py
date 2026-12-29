@@ -83,3 +83,35 @@ class TaskUpdateAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_task_comments_crud_and_permissions(self):
+        comments_url = reverse("tasks:task-comments", args=[self.completed_task.id])
+        self.client.force_authenticate(user=self.user)
+
+        create_res = self.client.post(
+            comments_url,
+            {"content": "Initial comment"},
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        comment_id = create_res.data["id"]
+
+        list_res = self.client.get(comments_url)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+        self.assertEqual(list_res.data[0]["content"], "Initial comment")
+
+        detail_url = reverse("tasks:task-comment-detail", args=[comment_id])
+        edit_res = self.client.patch(detail_url, {"content": "Edited comment"}, format="json")
+        self.assertEqual(edit_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(edit_res.data["content"], "Edited comment")
+        self.assertIsNotNone(edit_res.data["edited_at"])
+
+        self.client.force_authenticate(user=self.outsider)
+        self.assertEqual(self.client.get(comments_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.user)
+        del_res = self.client.delete(detail_url)
+        self.assertEqual(del_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(self.client.get(comments_url).data), 0)
+

@@ -3,7 +3,7 @@ from apps.tasks.models import Task
 from apps.accounts.models import UserModel
 from apps.workspaces.models import Workspace
 from apps.projects.models import Project
-from apps.tasks.models import Task, TaskPriorities, TaskStatus, Milestone
+from apps.tasks.models import Task, TaskComment, TaskPriorities, TaskStatus, Milestone
 
 
 class ParentTaskSerializer(serializers.ModelSerializer):
@@ -501,6 +501,33 @@ class UpdateTaskSerializer(serializers.Serializer):
         if not cleaned:
             raise serializers.ValidationError("Task title cannot be empty.")
         return cleaned
+
+
+class TaskCommentSerializer(serializers.ModelSerializer):
+    author = TaskDetailUserSerializer(read_only=True)
+
+    class Meta:
+        model = TaskComment
+        fields = [
+            "id",
+            "task_id",
+            "author",
+            "content",
+            "edited_at",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class TaskCommentInputSerializer(serializers.Serializer):
+    content = serializers.CharField()
+
+    def validate_content(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Comment cannot be empty.")
+        return cleaned
+
 
 
 

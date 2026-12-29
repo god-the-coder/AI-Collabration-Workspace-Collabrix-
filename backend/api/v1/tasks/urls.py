@@ -5,7 +5,9 @@ from api.v1.tasks.views import (
     DeleteTaskAPIView,
     CreateTaskAPIView,
     GlobalTaskAPIView,
-    TaskDetailAPIView
+    TaskDetailAPIView,
+    TaskCommentsAPIView,
+    TaskCommentDetailAPIView,
 )
 
 app_name = "tasks"
@@ -34,6 +36,18 @@ urlpatterns = [
         "detailed_task/<uuid:task_id>/",
         TaskDetailAPIView.as_view(),
         name="detailed_task_drawer"
-    )
+    ),
+
+    path(
+        "<uuid:task_id>/comments/",
+        TaskCommentsAPIView.as_view(),
+        name="task-comments",
+    ),
+
+    path(
+        "comments/<uuid:comment_id>/",
+        TaskCommentDetailAPIView.as_view(),
+        name="task-comment-detail",
+    ),
 
 ]

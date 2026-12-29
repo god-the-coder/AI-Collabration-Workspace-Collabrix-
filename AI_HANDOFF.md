@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(tasks): add comments inside task details sidebar`.**
+  Added `GET`/`POST /api/v1/tasks/<task_id>/comments/` and
+  `PATCH`/`DELETE /api/v1/tasks/comments/<comment_id>/` via
+  `TaskCommentSerializer`, `TaskCommentInputSerializer`, `TaskCommentService`,
+  `TaskCommentsAPIView`, and `TaskCommentDetailAPIView` in `backend/api/v1/tasks/`.
+  Added `getTaskComments`, `createTaskComment`, `updateTaskComment`, and
+  `deleteTaskComment` in `frontend/src/api/task.api.js` and made the
+  `Overview | Comments | Files` tabs in
+  `frontend/src/pages/Tasks/TaskDetailsDrawer.jsx` interactive with live
+  comment listing, posting, author-only inline editing/deletion, and skeleton
+  loading. Verified with 4 passing `apps.tasks` API tests and `npm run build`.
 - **2026-12-29 — `fix(tasks): close task drawer overflow menu on outside click or Escape`.**
   Replaced the native `<details>` overflow menu in `DrawerHeader`
   (`frontend/src/pages/Tasks/TaskDetailsDrawer.jsx`) with a React-controlled

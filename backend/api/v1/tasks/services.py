@@ -2,7 +2,7 @@ from django.utils import timezone
 from django.db import transaction
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 
-from apps.tasks.models import Task, TaskStatus, TaskPriorities
+from apps.tasks.models import Task, TaskComment, TaskStatus, TaskPriorities
 from apps.accounts.models import UserModel
 from apps.workspaces.models import WorkspaceMember, WorkspaceRole, Workspace
 from apps.projects.models import ProjectMember, Project, Milestone
@@ -1022,3 +1022,91 @@ class TaskActionService:
         return {
             "detail": "Task deleted successfully"
         }
+
+
+class TaskCommentService:
+
+    @staticmethod
+    def _ensure_task_access(user, task):
+        has_workspace_membership = WorkspaceMember.objects.filter(
+            workspace=task.workspace,
+            user=user,
+        ).exists()
+        has_project_membership = (
+            ProjectMember.objects.filter(project=task.project, user=user).exists()
+            if task.project
+            else False
+        )
+        if not (has_workspace_membership or has_project_membership):
+            raise PermissionDenied(
+                "You don't have access to this task's workspace or project"
+            )
+
+    @staticmethod
+    def list_comments(user, task_id):
+        task = Task.objects.select_related("workspace", "project").filter(id=task_id).first()
+        if task is None:
+            raise NotFound("Task not found")
+        TaskCommentService._ensure_task_access(user, task)
+        return (
+            TaskComment.objects
+            .filter(task=task)
+            .select_related("author", "author__avatar")
+            .order_by("created_at")
+        )
+
+    @staticmethod
+    def create_comment(user, task_id, content):
+        task = Task.objects.select_related("workspace", "project").filter(id=task_id).first()
+        if task is None:
+            raise NotFound("Task not found")
+        TaskCommentService._ensure_task_access(user, task)
+        comment = TaskComment.objects.create(
+            task=task,
+            author=user,
+            content=content,
+        )
+        return (
+            TaskComment.objects
+            .select_related("author", "author__avatar")
+            .get(id=comment.id)
+        )
+
+    @staticmethod
+    def update_comment(user, comment_id, content):
+        comment = (
+            TaskComment.objects
+            .select_related("task", "task__workspace", "task__project", "author", "author__avatar")
+            .filter(id=comment_id)
+            .first()
+        )
+        if comment is None:
+            raise NotFound("Comment not found")
+        TaskCommentService._ensure_task_access(user, comment.task)
+        if comment.author_id != user.id:
+            raise PermissionDenied("You can only edit your own comments.")
+        comment.content = content
+        comment.edited_at = timezone.now()
+        comment.save(update_fields=["content", "edited_at", "updated_at"])
+        return comment
+
+    @staticmethod
+    def delete_comment(user, comment_id):
+        comment = (
+            TaskComment.objects
+            .select_related("task", "task__workspace", "task__project")
+            .filter(id=comment_id)
+            .first()
+        )
+        if comment is None:
+            raise NotFound("Comment not found")
+        TaskCommentService._ensure_task_access(user, comment.task)
+        is_admin = WorkspaceMember.objects.filter(
+            workspace=comment.task.workspace,
+            user=user,
+            role__in=[WorkspaceRole.OWNER, WorkspaceRole.ADMIN],
+        ).exists()
+        if comment.author_id != user.id and not is_admin:
+            raise PermissionDenied("You do not have permission to delete this comment.")
+        comment.delete()
+        return {"detail": "Comment deleted"}

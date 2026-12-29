@@ -1,8 +1,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getDetailedTask, updateTask } from '../../api/task.api';
-import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
+import {
+  getDetailedTask,
+  updateTask,
+  getTaskComments,
+  createTaskComment,
+  updateTaskComment,
+  deleteTaskComment,
+} from '../../api/task.api';
+import useAuthStore from '../../store/authStore';
+import { getMediaUrl } from '../../utils/media';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 /* ======================================================================
    TaskDetailsDrawer.jsx
@@ -184,9 +193,14 @@ const getStatusLabel = (status) => {
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────
 
 export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
+  const currentUser = useAuthStore((state) => state.user);
   const [task, setTask] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [comments, setComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -209,16 +223,27 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
     const fetchTask = async () => {
       try {
         setIsLoading(true);
+        setCommentsLoading(true);
         setError(null);
         setTask(null);
+        setComments([]);
 
-        const response = await getDetailedTask(taskId);
+        const [taskRes, commentsRes] = await Promise.allSettled([
+          getDetailedTask(taskId),
+          getTaskComments(taskId),
+        ]);
 
-        console.log('DETAILED TASK:', response.data);
+        if (taskRes.status === 'rejected') {
+          throw taskRes.reason;
+        }
 
-        setTask(response.data);
+        setTask(taskRes.value.data);
         setIsEditing(false);
         setSaveError(null);
+
+        if (commentsRes.status === 'fulfilled') {
+          setComments(Array.isArray(commentsRes.value.data) ? commentsRes.value.data : []);
+        }
       } catch (err) {
         console.error('DETAILED TASK ERROR:', err);
 
@@ -228,6 +253,7 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
         );
       } finally {
         setIsLoading(false);
+        setCommentsLoading(false);
       }
     };
 
@@ -265,7 +291,9 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
           </div>
           <div className="mt-6 space-y-3">
             <Skeleton className="h-3 w-24" />
-            <SkeletonText lines={4} />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-5/6" />
+            <Skeleton className="h-3 w-2/3" />
           </div>
         </div>
       </div>
@@ -360,6 +388,58 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
     }
   };
 
+  const handleAddComment = async (content) => {
+    const trimmed = content.trim();
+    if (!trimmed || !task) return false;
+    try {
+      setIsSubmittingComment(true);
+      const res = await createTaskComment(task.id, trimmed);
+      setComments((prev) => [...prev, res.data]);
+      return true;
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.content?.[0] ||
+        err?.response?.data?.detail ||
+        'Failed to post comment.'
+      );
+      return false;
+    } finally {
+      setIsSubmittingComment(false);
+    }
+  };
+
+  const handleEditComment = async (commentId, content) => {
+    const trimmed = content.trim();
+    if (!trimmed) return false;
+    try {
+      const res = await updateTaskComment(commentId, trimmed);
+      setComments((prev) =>
+        prev.map((item) => (item.id === commentId ? res.data : item))
+      );
+      toast.success('Comment updated');
+      return true;
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.content?.[0] ||
+        err?.response?.data?.detail ||
+        'Failed to update comment.'
+      );
+      return false;
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    try {
+      await deleteTaskComment(commentId);
+      setComments((prev) => prev.filter((item) => item.id !== commentId));
+      toast.success('Comment deleted');
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.detail || 'Failed to delete comment.'
+      );
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50">
       <style>{`
@@ -410,10 +490,14 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
             onEditFormChange={setEditForm}
           />
 
-          <DrawerTabs />
+          <DrawerTabs
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            commentsCount={comments.length}
+          />
 
           <div className="px-5 py-5 sm:px-6">
-            {ACTIVE_TAB === 'overview' && (
+            {activeTab === 'overview' && (
               <OverviewTabContent
                 task={task}
                 isEditing={isEditing}
@@ -422,13 +506,26 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
               />
             )}
 
-            {ACTIVE_TAB === 'comments' && <CommentsTabContent />}
+            {activeTab === 'comments' && (
+              <CommentsTabContent
+                comments={comments}
+                isLoading={commentsLoading}
+                currentUserId={currentUser?.id}
+                onEditComment={handleEditComment}
+                onDeleteComment={handleDeleteComment}
+              />
+            )}
 
-            {ACTIVE_TAB === 'files' && <FilesTabContent />}
+            {activeTab === 'files' && <FilesTabContent />}
           </div>
         </div>
 
-        {ACTIVE_TAB === 'comments' && <CommentComposer />}
+        {activeTab === 'comments' && (
+          <CommentComposer
+            isSubmitting={isSubmittingComment}
+            onSubmit={handleAddComment}
+          />
+        )}
       </div>
     </div>
   );
@@ -755,10 +852,10 @@ function PropertyRow({ icon, label, children }) {
 
 // ─── TABS ───────────────────────────────────────────────────────────────────
 
-function DrawerTabs() {
+function DrawerTabs({ activeTab, onSelectTab, commentsCount }) {
   const tabs = [
     { id: 'overview', label: 'Overview' },
-    { id: 'comments', label: 'Comments' },
+    { id: 'comments', label: `Comments (${commentsCount})` },
     { id: 'files', label: 'Files' },
   ];
 
@@ -766,16 +863,18 @@ function DrawerTabs() {
     <div className="border-b border-zinc-200/70 px-5 dark:border-white/[0.06] sm:px-6">
       <nav className="-mb-px flex gap-5">
         {tabs.map((tab) => (
-          <div
+          <button
             key={tab.id}
+            type="button"
+            onClick={() => onSelectTab(tab.id)}
             className={`shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-1 pb-3 pt-3 text-[13.5px] font-medium transition-colors ${
-              ACTIVE_TAB === tab.id
+              activeTab === tab.id
                 ? 'border-indigo-500 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
                 : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
             }`}
           >
             {tab.label}
-          </div>
+          </button>
         ))}
       </nav>
     </div>
@@ -926,74 +1025,200 @@ function MetaRow({ label, value, isLast }) {
 
 // ─── COMMENTS TAB ───────────────────────────────────────────────────────────
 
-function CommentsTabContent() {
+function CommentsTabContent({
+  comments,
+  isLoading,
+  currentUserId,
+  onEditComment,
+  onDeleteComment,
+}) {
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [savingId, setSavingId] = useState(null);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        {[1, 2, 3].map((idx) => (
+          <div key={idx} className="flex items-start gap-3">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="h-3 w-4/5" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (comments.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-zinc-200/80 bg-zinc-50/50 px-4 py-10 text-center dark:border-white/[0.08] dark:bg-white/[0.02]">
+        <p className="text-[13px] font-medium text-zinc-600 dark:text-zinc-300">
+          No comments yet
+        </p>
+        <p className="mt-1 text-[12px] text-zinc-400 dark:text-zinc-500">
+          Start the conversation about this task below.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      {COMMENTS.map((comment) => (
-        <div key={comment.id} className="flex items-start gap-3">
-          <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${comment.color}`}
-          >
-            {comment.initials}
-          </span>
+      {comments.map((comment) => {
+        const authorName = getUserName(comment.author);
+        const initials = getInitials(comment.author);
+        const avatarUrl = getMediaUrl(comment.author?.avatar);
+        const isAuthor = Boolean(
+          currentUserId && String(comment.author?.id) === String(currentUserId)
+        );
+        const isEditingThis = editingId === comment.id;
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200">
-                {comment.author}
+        return (
+          <div key={comment.id} className="group flex items-start gap-3">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={authorName}
+                className="h-8 w-8 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-[10px] font-bold text-white">
+                {initials}
               </span>
+            )}
 
-              <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                {comment.time}
-              </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-[13px] font-semibold ${
+                    isAuthor
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-zinc-800 dark:text-zinc-200'
+                  }`}
+                >
+                  {authorName}
+                </span>
+
+                <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                  {formatDateTime(comment.created_at)}
+                </span>
+
+                {comment.edited_at && (
+                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    (edited)
+                  </span>
+                )}
+
+                {isAuthor && !isEditingThis && (
+                  <div className="ml-auto flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(comment.id);
+                        setEditDraft(comment.content);
+                      }}
+                      className="text-[11.5px] font-medium text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteComment(comment.id)}
+                      className="text-[11.5px] font-medium text-zinc-400 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {isEditingThis ? (
+                <div className="mt-1.5 space-y-2">
+                  <textarea
+                    rows={2}
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    disabled={savingId === comment.id}
+                    className="w-full resize-none rounded-xl border border-zinc-200 bg-white p-2.5 text-[13px] text-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-200"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingId === comment.id}
+                      onClick={async () => {
+                        setSavingId(comment.id);
+                        const ok = await onEditComment(comment.id, editDraft);
+                        setSavingId(null);
+                        if (ok) setEditingId(null);
+                      }}
+                      className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {savingId === comment.id ? 'Saving...' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingId === comment.id}
+                      onClick={() => setEditingId(null)}
+                      className="rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  {comment.content}
+                </p>
+              )}
             </div>
-
-            <p className="mt-0.5 text-[13.5px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-              {comment.content}
-            </p>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
-function CommentComposer() {
-  return (
-    <div className="shrink-0 border-t border-zinc-200/70 bg-white/95 px-5 py-3.5 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 sm:px-6">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-label="Attach file"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-zinc-300"
-        >
-          <PaperclipIcon />
-        </button>
+function CommentComposer({ isSubmitting, onSubmit }) {
+  const [draft, setDraft] = useState('');
 
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!draft.trim() || isSubmitting) return;
+    const ok = await onSubmit(draft);
+    if (ok) {
+      setDraft('');
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="shrink-0 border-t border-zinc-200/70 bg-white/95 px-5 py-3.5 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 sm:px-6"
+    >
+      <div className="flex items-center gap-2">
         <input
           type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          disabled={isSubmitting}
           placeholder="Write a comment..."
           aria-label="Write a comment"
-          className="h-10 flex-1 rounded-xl border border-zinc-200 bg-zinc-100/60 px-3.5 text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:ring-indigo-400/30"
+          className="h-10 flex-1 rounded-xl border border-zinc-200 bg-zinc-100/60 px-3.5 text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:ring-indigo-400/30"
         />
 
         <button
-          type="button"
-          aria-label="Add emoji"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-zinc-300"
-        >
-          <SmileIcon />
-        </button>
-
-        <button
-          type="button"
+          type="submit"
+          disabled={isSubmitting || !draft.trim()}
           aria-label="Send comment"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-[0_2px_8px_-2px_rgba(79,70,229,0.4)] transition-all hover:-translate-y-px hover:shadow-[0_4px_14px_-2px_rgba(79,70,229,0.5)] dark:from-indigo-500 dark:to-violet-500"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-[0_2px_8px_-2px_rgba(79,70,229,0.4)] transition-all hover:-translate-y-px hover:shadow-[0_4px_14px_-2px_rgba(79,70,229,0.5)] disabled:cursor-not-allowed disabled:opacity-50 dark:from-indigo-500 dark:to-violet-500"
         >
           <SendIcon />
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
