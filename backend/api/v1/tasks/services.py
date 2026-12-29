@@ -791,6 +791,158 @@ class TaskActionService:
 
     @staticmethod
     @transaction.atomic
+    def update_task(user, task_id, validated_data):
+        """Update task fields, including for already-completed tasks."""
+        task = (
+            Task.objects
+            .select_for_update(of=("self",))
+            .select_related(
+                "workspace",
+                "project",
+                "assignee",
+                "milestone",
+                "parent_task",
+                "created_by",
+            )
+            .filter(id=task_id)
+            .first()
+        )
+
+        if task is None:
+            raise NotFound("Task not found")
+
+        has_workspace_membership = WorkspaceMember.objects.filter(
+            workspace=task.workspace,
+            user=user,
+        ).exists()
+        has_project_membership = (
+            ProjectMember.objects.filter(project=task.project, user=user).exists()
+            if task.project
+            else False
+        )
+        if not (has_workspace_membership or has_project_membership):
+            raise PermissionDenied(
+                "You don't have access to this task's workspace or project"
+            )
+
+        previous_status = task.status
+        previous_assignee_id = task.assignee_id
+        update_fields = []
+
+        for field in ("title", "description", "priority", "due_date"):
+            if field in validated_data and getattr(task, field) != validated_data[field]:
+                setattr(task, field, validated_data[field])
+                update_fields.append(field)
+
+        if "assignee_id" in validated_data:
+            assignee_id = validated_data["assignee_id"]
+            if assignee_id is None:
+                if task.assignee_id is not None:
+                    task.assignee = None
+                    update_fields.append("assignee")
+            else:
+                assignee = UserModel.objects.filter(id=assignee_id).first()
+                if assignee is None:
+                    raise ValidationError({"assignee_id": "Assignee user not found."})
+                if not WorkspaceMember.objects.filter(workspace=task.workspace, user=assignee).exists():
+                    raise ValidationError({"assignee_id": "Assignee must be a member of this workspace."})
+                if task.project and not ProjectMember.objects.filter(project=task.project, user=assignee).exists():
+                    raise ValidationError({"assignee_id": "Assignee must be a member of this project."})
+                if task.assignee_id != assignee.id:
+                    task.assignee = assignee
+                    update_fields.append("assignee")
+
+        if "milestone_id" in validated_data:
+            milestone_id = validated_data["milestone_id"]
+            if milestone_id is None:
+                if task.milestone_id is not None:
+                    task.milestone = None
+                    update_fields.append("milestone")
+            else:
+                if not task.project:
+                    raise ValidationError({"milestone_id": "Task must belong to a project to set a milestone."})
+                milestone = Milestone.objects.filter(id=milestone_id, project=task.project).first()
+                if milestone is None:
+                    raise ValidationError({"milestone_id": "Milestone does not belong to this project."})
+                if task.milestone_id != milestone.id:
+                    task.milestone = milestone
+                    update_fields.append("milestone")
+
+        if "status" in validated_data:
+            new_status = validated_data["status"]
+            if new_status != task.status:
+                task.status = new_status
+                update_fields.append("status")
+                if new_status == TaskStatus.COMPLETED:
+                    task.completed_at = timezone.now()
+                    update_fields.append("completed_at")
+                elif previous_status == TaskStatus.COMPLETED and task.completed_at is not None:
+                    task.completed_at = None
+                    update_fields.append("completed_at")
+
+        if update_fields:
+            update_fields.append("updated_at")
+            task.save(update_fields=update_fields)
+
+            if "status" in update_fields:
+                if task.status == TaskStatus.COMPLETED:
+                    try:
+                        NotificationService.task_completed(
+                            actor=user,
+                            workspace=task.workspace,
+                            task=task,
+                        )
+                    except Exception:
+                        pass
+                    EventLog.objects.create(
+                        workspace=task.workspace,
+                        project=task.project,
+                        actor=user,
+                        event_type=EventType.TASK_COMPLETED,
+                        title="Task completed",
+                        description=f"{user.username} completed task '{task.title}'",
+                        resource_type=EventResourceType.TASK,
+                        resource_id=task.id,
+                        metadata={"project_id": str(task.project.id) if task.project else None},
+                    )
+                else:
+                    EventLog.objects.create(
+                        workspace=task.workspace,
+                        project=task.project,
+                        actor=user,
+                        event_type=EventType.TASK_STATUS_CHANGED,
+                        title="Task status changed",
+                        description=f"{user.username} changed status of '{task.title}' from {previous_status} to {task.status}",
+                        resource_type=EventResourceType.TASK,
+                        resource_id=task.id,
+                        metadata={
+                            "project_id": str(task.project.id) if task.project else None,
+                            "from_status": previous_status,
+                            "to_status": task.status,
+                        },
+                    )
+
+            if "assignee" in update_fields and task.assignee_id != previous_assignee_id:
+                EventLog.objects.create(
+                    workspace=task.workspace,
+                    project=task.project,
+                    actor=user,
+                    event_type=EventType.TASK_ASSIGNED,
+                    title="Task assigned",
+                    description=(
+                        f"{user.username} assigned '{task.title}' to {task.assignee.username}"
+                        if task.assignee
+                        else f"{user.username} unassigned '{task.title}'"
+                    ),
+                    resource_type=EventResourceType.TASK,
+                    resource_id=task.id,
+                    metadata={"project_id": str(task.project.id) if task.project else None},
+                )
+
+        return TaskDetailService.get_task_detail(user=user, task_id=task.id)
+
+    @staticmethod
+    @transaction.atomic
     def delete_task(user, task_id):
 
         task = (

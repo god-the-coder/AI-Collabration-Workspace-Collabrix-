@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
-import { getDetailedTask } from '../../api/task.api';
+import toast from 'react-hot-toast';
+import { getDetailedTask, updateTask } from '../../api/task.api';
 
 /* ======================================================================
    TaskDetailsDrawer.jsx
@@ -181,10 +182,20 @@ const getStatusLabel = (status) => {
 
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────
 
-export default function TaskDetailsDrawer({ onClose, taskId }) {
+export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
   const [task, setTask] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    priority: 'MEDIUM',
+    status: 'TODO',
+    due_date: '',
+  });
 
   useEffect(() => {
     if (!taskId) {
@@ -205,6 +216,8 @@ export default function TaskDetailsDrawer({ onClose, taskId }) {
         console.log('DETAILED TASK:', response.data);
 
         setTask(response.data);
+        setIsEditing(false);
+        setSaveError(null);
       } catch (err) {
         console.error('DETAILED TASK ERROR:', err);
 
@@ -280,6 +293,58 @@ export default function TaskDetailsDrawer({ onClose, taskId }) {
     return null;
   }
 
+  const handleStartEdit = () => {
+    setEditForm({
+      title: task.title || '',
+      description: task.description || '',
+      priority: task.priority || 'MEDIUM',
+      status: task.status || 'TODO',
+      due_date: task.due_date ? String(task.due_date).slice(0, 10) : '',
+    });
+    setSaveError(null);
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setSaveError(null);
+    setIsEditing(false);
+  };
+
+  const handleSaveEdit = async (e) => {
+    e?.preventDefault();
+    const trimmedTitle = editForm.title.trim();
+    if (!trimmedTitle) {
+      setSaveError('Task title cannot be empty.');
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      setSaveError(null);
+      const response = await updateTask(task.id, {
+        title: trimmedTitle,
+        description: editForm.description,
+        priority: editForm.priority,
+        status: editForm.status,
+        due_date: editForm.due_date || null,
+      });
+      setTask(response.data);
+      setIsEditing(false);
+      toast.success('Task updated');
+      onTaskUpdated?.(response.data);
+    } catch (err) {
+      const msg =
+        err?.response?.data?.title?.[0] ||
+        err?.response?.data?.detail ||
+        err?.response?.data?.message ||
+        'Failed to update task.';
+      setSaveError(msg);
+      toast.error(msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50">
       <style>{`
@@ -311,17 +376,35 @@ export default function TaskDetailsDrawer({ onClose, taskId }) {
       >
         <DrawerHeader
           task={task}
+          isEditing={isEditing}
+          isSaving={isSaving}
+          saveError={saveError}
+          editForm={editForm}
+          onEditFormChange={setEditForm}
+          onStartEdit={handleStartEdit}
+          onCancelEdit={handleCancelEdit}
+          onSaveEdit={handleSaveEdit}
           onClose={onClose}
         />
 
         <div className="flex-1 overflow-y-auto">
-          <QuickProperties task={task} />
+          <QuickProperties
+            task={task}
+            isEditing={isEditing}
+            editForm={editForm}
+            onEditFormChange={setEditForm}
+          />
 
           <DrawerTabs />
 
           <div className="px-5 py-5 sm:px-6">
             {ACTIVE_TAB === 'overview' && (
-              <OverviewTabContent task={task} />
+              <OverviewTabContent
+                task={task}
+                isEditing={isEditing}
+                editForm={editForm}
+                onEditFormChange={setEditForm}
+              />
             )}
 
             {ACTIVE_TAB === 'comments' && <CommentsTabContent />}
@@ -338,18 +421,72 @@ export default function TaskDetailsDrawer({ onClose, taskId }) {
 
 // ─── HEADER ─────────────────────────────────────────────────────────────────
 
-function DrawerHeader({ task, onClose }) {
+function DrawerHeader({
+  task,
+  isEditing,
+  isSaving,
+  saveError,
+  editForm,
+  onEditFormChange,
+  onStartEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onClose,
+}) {
   return (
     <div className="shrink-0 border-b border-zinc-200/70 bg-white/95 px-5 py-4 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/95 sm:px-6">
       <div className="flex items-start justify-between gap-3">
-        <h1
-          id="task-drawer-title"
-          className="text-[17px] font-semibold leading-snug text-zinc-900 dark:text-zinc-100"
-        >
-          {task.title}
-        </h1>
+        {isEditing ? (
+          <input
+            type="text"
+            value={editForm.title}
+            onChange={(e) =>
+              onEditFormChange((prev) => ({ ...prev, title: e.target.value }))
+            }
+            disabled={isSaving}
+            placeholder="Task title"
+            aria-label="Task title"
+            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-[15px] font-semibold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-100"
+          />
+        ) : (
+          <h1
+            id="task-drawer-title"
+            className="text-[17px] font-semibold leading-snug text-zinc-900 dark:text-zinc-100"
+          >
+            {task.title}
+          </h1>
+        )}
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isEditing ? (
+            <>
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                disabled={isSaving}
+                className="rounded-lg border border-zinc-200/80 px-2.5 py-1.5 text-[12px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={onSaveEdit}
+                disabled={isSaving}
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+              >
+                {isSaving ? 'Saving...' : 'Save'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartEdit}
+              className="rounded-lg border border-zinc-200/80 px-2.5 py-1.5 text-[12px] font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+            >
+              Edit
+            </button>
+          )}
+
           <details className="relative">
             <summary
               aria-label="More actions"
@@ -393,22 +530,63 @@ function DrawerHeader({ task, onClose }) {
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-          {getPriorityLabel(task.priority)} Priority
-        </span>
+      {isEditing ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select
+            value={editForm.priority}
+            onChange={(e) =>
+              onEditFormChange((prev) => ({ ...prev, priority: e.target.value }))
+            }
+            disabled={isSaving}
+            aria-label="Task priority"
+            className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[12px] font-medium text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.1] dark:bg-[#181a22] dark:text-zinc-200"
+          >
+            <option value="LOW">Low Priority</option>
+            <option value="MEDIUM">Medium Priority</option>
+            <option value="HIGH">High Priority</option>
+            <option value="CRITICAL">Critical Priority</option>
+          </select>
 
-        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400">
-          {getStatusLabel(task.status)}
-        </span>
-      </div>
+          <select
+            value={editForm.status}
+            onChange={(e) =>
+              onEditFormChange((prev) => ({ ...prev, status: e.target.value }))
+            }
+            disabled={isSaving}
+            aria-label="Task status"
+            className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[12px] font-medium text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.1] dark:bg-[#181a22] dark:text-zinc-200"
+          >
+            <option value="TODO">To Do</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="IN_REVIEW">In Review</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+      ) : (
+        <div className="mt-2.5 flex items-center gap-1.5">
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+            {getPriorityLabel(task.priority)} Priority
+          </span>
+
+          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400">
+            {getStatusLabel(task.status)}
+          </span>
+        </div>
+      )}
+
+      {saveError && (
+        <p className="mt-2 text-[12px] text-red-500 dark:text-red-400">
+          {saveError}
+        </p>
+      )}
     </div>
   );
 }
 
 // ─── QUICK PROPERTIES ──────────────────────────────────────────────────────
 
-function QuickProperties({ task }) {
+function QuickProperties({ task, isEditing, editForm, onEditFormChange }) {
   return (
     <div className="border-b border-zinc-100 px-3 py-3 dark:border-white/[0.05] sm:px-4">
       <PropertyRow
@@ -448,9 +626,21 @@ function QuickProperties({ task }) {
         icon={<CalendarIcon />}
         label="Due Date"
       >
-        <span className="text-[13px] text-zinc-700 dark:text-zinc-300">
-          {formatDate(task.due_date)}
-        </span>
+        {isEditing ? (
+          <input
+            type="date"
+            value={editForm.due_date}
+            onChange={(e) =>
+              onEditFormChange((prev) => ({ ...prev, due_date: e.target.value }))
+            }
+            aria-label="Due date"
+            className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[12.5px] text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-200 dark:[color-scheme:dark]"
+          />
+        ) : (
+          <span className="text-[13px] text-zinc-700 dark:text-zinc-300">
+            {formatDate(task.due_date)}
+          </span>
+        )}
       </PropertyRow>
 
       <PropertyRow
@@ -542,7 +732,7 @@ function DrawerTabs() {
 
 // ─── OVERVIEW TAB ───────────────────────────────────────────────────────────
 
-function OverviewTabContent({ task }) {
+function OverviewTabContent({ task, isEditing, editForm, onEditFormChange }) {
   const subtasks = task.subtasks || [];
 
   const completedSubtasks = subtasks.filter(
@@ -559,11 +749,27 @@ function OverviewTabContent({ task }) {
           Description
         </p>
 
-        <div className="rounded-xl bg-zinc-50/70 p-4 dark:bg-white/[0.02]">
-          <p className="text-[13.5px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-            {task.description || 'No description provided.'}
-          </p>
-        </div>
+        {isEditing ? (
+          <textarea
+            rows={4}
+            value={editForm.description}
+            onChange={(e) =>
+              onEditFormChange((prev) => ({
+                ...prev,
+                description: e.target.value,
+              }))
+            }
+            placeholder="Add a task description..."
+            aria-label="Task description"
+            className="w-full resize-none rounded-xl border border-zinc-200 bg-white p-3.5 text-[13.5px] leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-200"
+          />
+        ) : (
+          <div className="rounded-xl bg-zinc-50/70 p-4 dark:bg-white/[0.02]">
+            <p className="text-[13.5px] leading-relaxed text-zinc-700 dark:text-zinc-300">
+              {task.description || 'No description provided.'}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Subtasks */}

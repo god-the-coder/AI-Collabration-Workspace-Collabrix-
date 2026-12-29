@@ -14,8 +14,8 @@ urlpatterns = [
     # POST /api/v1/tasks/<task_id>/complete/
     path("<uuid:task_id>/complete/", CompleteTaskAPIView.as_view(), name="task-complete"),
 
-    # DELETE /api/v1/tasks/<task_id>/
-    path("<uuid:task_id>/", DeleteTaskAPIView.as_view(), name="task-delete"),
+    # PATCH/PUT/DELETE /api/v1/tasks/<task_id>/
+    path("<uuid:task_id>/", DeleteTaskAPIView.as_view(), name="task-detail-actions"),
 
     path(
       "<uuid:workspace_id>/tasks/",

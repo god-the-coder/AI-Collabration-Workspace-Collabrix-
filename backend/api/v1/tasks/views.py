@@ -7,7 +7,11 @@ from rest_framework.exceptions import ValidationError, PermissionDenied, NotFoun
 from apps.workspaces.models import Workspace
 
 from api.v1.tasks.services import TaskActionService, TaskService
-from api.v1.tasks.serializers import CreateTaskSerializer, CreateTaskResponseSerializer
+from api.v1.tasks.serializers import (
+    CreateTaskSerializer,
+    CreateTaskResponseSerializer,
+    UpdateTaskSerializer,
+)
 from api.v1.projects.serializers import TaskCardSerializer
 
 from api.v1.tasks.services import GlobalTaskService, TaskDetailService
@@ -37,6 +41,20 @@ class CompleteTaskAPIView(APIView):
 
 class DeleteTaskAPIView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def patch(self, request, task_id):
+        serializer = UpdateTaskSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+
+        task = TaskActionService.update_task(
+            user=request.user,
+            task_id=task_id,
+            validated_data=serializer.validated_data,
+        )
+        return Response(TaskDetailSerializer(task).data, status=status.HTTP_200_OK)
+
+    def put(self, request, task_id):
+        return self.patch(request, task_id)
 
     def delete(self, request, task_id):
     

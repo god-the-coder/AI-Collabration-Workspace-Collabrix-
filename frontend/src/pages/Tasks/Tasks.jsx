@@ -1,5 +1,5 @@
 import CreateProjectModal from "../Projects/CreateProjectModal";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import CreateTaskModal from "./CreateTaskModal";
 import TaskDetailsDrawer from "./TaskDetailsDrawer";
 import { getGlobalTasks } from "../../api/task.api";
@@ -340,32 +340,32 @@ export default function Tasks() {
 
 
 
-  useEffect(() => {
-    const fetchGlobalTasks = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
+  const fetchGlobalTasks = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
 
-        const response = await getGlobalTasks();
+      const response = await getGlobalTasks();
 
-        console.log("GLOBAL TASKS:", response.data);
+      console.log("GLOBAL TASKS:", response.data);
 
-        setTaskData(response.data);
-      } catch (err) {
-        console.error("Global tasks fetch error:", err);
+      setTaskData(response.data);
+    } catch (err) {
+      console.error("Global tasks fetch error:", err);
 
-        setError(
-          err.response?.data?.detail ||
-          err.response?.data?.message ||
-          "Failed to load tasks."
-        );
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchGlobalTasks();
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Failed to load tasks."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchGlobalTasks();
+  }, [fetchGlobalTasks]);
 
 
   if (isLoading) {
@@ -521,6 +521,7 @@ export default function Tasks() {
                 tasks={dueTodayTasks}
                 badgeCls="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+                onTaskUpdated={fetchGlobalTasks}
               />
               <TaskSection
                 icon={<AlertTriangle className="h-4 w-4 text-red-500" />}
@@ -529,6 +530,7 @@ export default function Tasks() {
                 tasks={overdueTasks}
                 badgeCls="bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+                onTaskUpdated={fetchGlobalTasks}
               />
               <TaskSection
                 icon={<CalendarDays className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />}
@@ -537,6 +539,7 @@ export default function Tasks() {
                 tasks={upcomingTasks}
                 badgeCls="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+                onTaskUpdated={fetchGlobalTasks}
               />
             </>
           );
@@ -574,7 +577,7 @@ function OverviewCard({ stat }) {
 
 // ─── TASK SECTION ──────────────────────────────────────────────────────────
 
-function TaskSection({ icon, title, count, tasks, badgeCls, emptyMessage }) {
+function TaskSection({ icon, title, count, tasks, badgeCls, emptyMessage, onTaskUpdated }) {
 
   const [showTask, setShowTask] = useState(false);
   const [selectedTaskId, SetSelectedTaskId] = useState(null);
@@ -621,6 +624,7 @@ function TaskSection({ icon, title, count, tasks, badgeCls, emptyMessage }) {
           }
           }
           taskId={selectedTaskId}
+          onTaskUpdated={onTaskUpdated}
         />
       )}
     </section>

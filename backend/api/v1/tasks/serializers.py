@@ -465,4 +465,43 @@ class TaskDetailSerializer(serializers.ModelSerializer):
         }
 
 
+class UpdateTaskSerializer(serializers.Serializer):
+    title = serializers.CharField(
+        max_length=255,
+        required=False,
+    )
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    priority = serializers.ChoiceField(
+        choices=TaskPriorities.choices,
+        required=False,
+    )
+    status = serializers.ChoiceField(
+        choices=TaskStatus.choices,
+        required=False,
+    )
+    due_date = serializers.DateField(
+        required=False,
+        allow_null=True,
+    )
+    assignee_id = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+    )
+    milestone_id = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+    )
+
+    def validate_title(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Task title cannot be empty.")
+        return cleaned
+
+
+
 

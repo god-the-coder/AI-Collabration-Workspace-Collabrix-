@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(tasks): allow updating tasks including completed tasks`.**
+  Added `PATCH`/`PUT /api/v1/tasks/<task_id>/` via `UpdateTaskSerializer`,
+  `TaskActionService.update_task`, and `DeleteTaskAPIView.patch`/`put` in
+  `backend/api/v1/tasks/` so workspace/project members can update `title`,
+  `description`, `priority`, `status`, `due_date`, `assignee_id`, and
+  `milestone_id` even when a task is already `COMPLETED` (reopening clears
+  `completed_at`; completing sets `completed_at`). Added `updateTask`,
+  `completeTask`, and `deleteTask` helpers in `frontend/src/api/task.api.js`
+  and an inline Edit mode in `frontend/src/pages/Tasks/TaskDetailsDrawer.jsx`
+  wired to refresh `frontend/src/pages/Tasks/Tasks.jsx`. Verified with 3
+  passing `apps.tasks` API tests and `npm run build`.
 - **2026-12-29 — `feat(chat): highlight current user's sender name in green`.**
   Updated `MessageBubble` in `frontend/src/pages/chats/Chats.jsx` so messages
   owned by the authenticated user render their sender name in green
