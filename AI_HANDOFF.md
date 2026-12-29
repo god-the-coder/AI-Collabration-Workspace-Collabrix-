@@ -7,6 +7,14 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 6 permission-aware context filtering`.**
+  Implemented `PermissionFilter` in `backend/api/v1/ai/context/permission_filter.py`
+  enforcing active user status, `WorkspaceMember` membership,
+  `WorkspaceSetting.ai_enabled`, non-deleted workspace projects/tasks/comments/activities,
+  and `ConversationParticipant`-scoped non-deleted messages to prevent
+  cross-workspace or unauthorized leakage. Wired `SecureContextRetrievalService`
+  in `backend/api/v1/ai/context/engine.py` and added 4 security tests in
+  `backend/api/v1/ai/tests.py`.
 - **2026-12-29 — `feat(ai): implement Phase 5 intent classification`.**
   Added `backend/api/v1/ai/intent/schema.py` (`QueryIntent`,
   `ExtractedEntities`, `IntentClassificationResult`, `INTENT_SOURCE_MAP`, and

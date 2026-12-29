@@ -14,7 +14,8 @@ from api.v1.ai.integrations.groq_provider import GroqProvider
 from api.v1.ai.providers.base import ProviderRequest
 from api.v1.ai.providers.factory import get_ai_provider
 from api.v1.ai.services.ai_service import AIService
-from api.v1.ai.context.engine import ContextScope
+from api.v1.ai.context.engine import ContextScope, SecureContextRetrievalService
+from api.v1.ai.context.permission_filter import PermissionFilter
 from api.v1.ai.intent import (
     IntentClassifier,
     QueryIntent,
@@ -487,3 +488,132 @@ class IntentClassificationTests(SimpleTestCase):
     def test_validate_classification_payload_rejects_unknown_intent(self):
         with self.assertRaises(ValueError):
             validate_classification_payload({"intent": "MADE_UP"}, "test")
+
+
+class PermissionFilterSecurityTests(TestCase):
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="sec_alice",
+            email="sec_alice@example.com",
+            password="Password123!",
+        )
+        self.other_user = UserModel.objects.create_user(
+            username="sec_bob",
+            email="sec_bob@example.com",
+            password="Password123!",
+        )
+        self.ws_a = Workspace.objects.create(
+            name="Workspace A",
+            slug="ws-a-sec",
+            owner=self.user,
+        )
+        self.ws_b = Workspace.objects.create(
+            name="Workspace B",
+            slug="ws-b-sec",
+            owner=self.other_user,
+        )
+        self.ws_a_setting = WorkspaceSetting.objects.create(
+            workspace=self.ws_a,
+            ai_enabled=True,
+        )
+        WorkspaceSetting.objects.create(workspace=self.ws_b, ai_enabled=True)
+        self.membership_a = WorkspaceMember.objects.create(
+            workspace=self.ws_a,
+            user=self.user,
+            role=WorkspaceRole.OWNER,
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws_b,
+            user=self.other_user,
+            role=WorkspaceRole.OWNER,
+        )
+
+        self.proj_a = Project.objects.create(
+            workspace=self.ws_a, owner=self.user, name="Proj A"
+        )
+        self.proj_b = Project.objects.create(
+            workspace=self.ws_b, owner=self.other_user, name="Proj B Secret"
+        )
+        self.task_a = Task.objects.create(
+            workspace=self.ws_a, project=self.proj_a, created_by=self.user, title="Task A"
+        )
+        self.task_b = Task.objects.create(
+            workspace=self.ws_b, project=self.proj_b, created_by=self.other_user, title="Task B Secret"
+        )
+
+        self.convo_a = Conversation.objects.create(
+            workspace=self.ws_a, conversation_type=ConversationType.GENERAL, name="General A"
+        )
+        ConversationParticipant.objects.create(conversation=self.convo_a, user=self.user)
+        self.msg_a = Message.objects.create(
+            conversation=self.convo_a, sender=self.user, content="Allowed A"
+        )
+
+        # Private conversation in Workspace A that self.user is NOT a participant of
+        self.convo_private = Conversation.objects.create(
+            workspace=self.ws_a,
+            project=self.proj_a,
+            conversation_type=ConversationType.PROJECT,
+            name="Secret A",
+        )
+        ConversationParticipant.objects.create(
+            conversation=self.convo_private, user=self.other_user
+        )
+        self.msg_private = Message.objects.create(
+            conversation=self.convo_private, sender=self.other_user, content="Private A"
+        )
+
+        self.pf = PermissionFilter()
+
+    def test_prevents_cross_workspace_and_non_participant_leakage(self):
+        candidates = {
+            "user": [{"id": str(self.user.id)}, {"id": str(self.other_user.id)}],
+            "workspace": [{"id": str(self.ws_a.id)}, {"id": str(self.ws_b.id)}],
+            "members": [{"user_id": str(self.user.id)}, {"user_id": str(self.other_user.id)}],
+            "projects": [{"id": str(self.proj_a.id)}, {"id": str(self.proj_b.id)}],
+            "tasks": [{"id": str(self.task_a.id)}, {"id": str(self.task_b.id)}],
+            "comments": [
+                {"id": "c1", "task_id": str(self.task_a.id)},
+                {"id": "c2", "task_id": str(self.task_b.id)},
+            ],
+            "activities": [],
+            "conversations": [
+                {"id": str(self.msg_a.id), "conversation_id": str(self.convo_a.id)},
+                {"id": str(self.msg_private.id), "conversation_id": str(self.convo_private.id)},
+            ],
+        }
+        filtered = self.pf.filter_candidates(self.user.id, self.ws_a.id, candidates)
+        self.assertEqual([u["id"] for u in filtered["user"]], [str(self.user.id)])
+        self.assertEqual([w["id"] for w in filtered["workspace"]], [str(self.ws_a.id)])
+        self.assertEqual([m["user_id"] for m in filtered["members"]], [str(self.user.id)])
+        self.assertEqual([p["id"] for p in filtered["projects"]], [str(self.proj_a.id)])
+        self.assertEqual([t["id"] for t in filtered["tasks"]], [str(self.task_a.id)])
+        self.assertEqual([c["id"] for c in filtered["comments"]], ["c1"])
+        self.assertEqual([m["id"] for m in filtered["conversations"]], [str(self.msg_a.id)])
+
+    def test_revoked_membership_returns_empty_context(self):
+        self.membership_a.delete()
+        filtered = self.pf.filter_candidates(
+            self.user.id,
+            self.ws_a.id,
+            {"projects": [{"id": str(self.proj_a.id)}], "tasks": [{"id": str(self.task_a.id)}]},
+        )
+        self.assertEqual(filtered["projects"], [])
+        self.assertEqual(filtered["tasks"], [])
+
+    def test_disabled_ai_setting_returns_empty_context(self):
+        self.ws_a_setting.ai_enabled = False
+        self.ws_a_setting.save(update_fields=["ai_enabled"])
+        filtered = self.pf.filter_candidates(
+            self.user.id,
+            self.ws_a.id,
+            {"projects": [{"id": str(self.proj_a.id)}]},
+        )
+        self.assertEqual(filtered["projects"], [])
+
+    def test_secure_context_retrieval_service_returns_authorized_data(self):
+        service = SecureContextRetrievalService()
+        scope = ContextScope(user_id=self.user.id, workspace_id=self.ws_a.id)
+        ctx = service.retrieve_authorized(scope, "Show tasks and chat messages")
+        self.assertEqual([t["id"] for t in ctx["tasks"]], [str(self.task_a.id)])
+        self.assertEqual([m["id"] for m in ctx["conversations"]], [str(self.msg_a.id)])
