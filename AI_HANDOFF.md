@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(notifications): add preference filtering, grouping, real-time sync, and navigation`.**
+  - Added `broadcast_notification_event` in `backend/api/v1/communications/realtime.py` and wired real-time `notification.created` / `notification.updated` / `notification.cleared` broadcasts into `backend/api/v1/notifications/services.py` for multi-session unread/read synchronization.
+  - Added `UserSettingsModel` preference enforcement (`inapp_tasks`, `inapp_projects`, `inapp_workspaces`, `inapp_mentions`) and 10-minute unread notification grouping (`_create_or_group_notification`) in `NotificationService`.
+  - Exposed `workspace_id` in `NotificationSerializer`, added `getNotificationRoute` in `frontend/src/lib/notificationRoute.js` (re-exported by `frontend/src/utils/notifications.js`), wired `notification.*` query invalidation into `frontend/src/hooks/useRealtimeSync.js`, and added click-to-navigate on `frontend/src/pages/Notifications/Notifications.jsx`.
+  - Added multi-session WebSocket + preference + grouping tests (`backend/api/v1/notifications/tests.py`) and route unit tests (`frontend/src/lib/notificationRoute.test.js`).
 - **2026-12-29 — `feat(jobs): add Redis-backed background task queue, job status API, and async workflows`.**
   - Added `backend/common/tasks.py` (`enqueue_task`, `retry_task`, `get_task_status`, `get_queue_metrics`, `@register_task`) using a bounded `ThreadPoolExecutor` + Redis/cache state tracking, idempotency locking, exponential retries, per-task timeouts, and worker DB connection cleanup (`connections.close_all()`).
   - Added `GET /api/v1/jobs/<job_id>/`, `POST /api/v1/jobs/<job_id>/retry/`, and `GET /api/v1/jobs/metrics/` in `backend/api/v1/jobs/` with strict owner isolation.

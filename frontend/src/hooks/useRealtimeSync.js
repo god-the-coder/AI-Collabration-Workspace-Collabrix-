@@ -41,6 +41,8 @@ export function useRealtimeSync(userId) {
             });
           }
           window.dispatchEvent(new CustomEvent("collabrix:realtime", { detail: event }));
+        } else if (type.startsWith("notification.")) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
         }
       },
       onReconnect: () => {

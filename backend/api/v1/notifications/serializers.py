@@ -25,12 +25,14 @@ class ProfileSerializer(serializers.ModelSerializer):
 
 class NotificationSerializer(serializers.ModelSerializer):
     actor = ProfileSerializer(read_only=True)
+    workspace_id = serializers.UUIDField(read_only=True)
 
     class Meta:
         model = Notification
         fields = [
             "id",
             "actor",
+            "workspace_id",
             "title",
             "message",
             "notification_type",

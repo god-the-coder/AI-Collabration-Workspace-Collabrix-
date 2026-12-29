@@ -1,8 +1,27 @@
+from datetime import timedelta
+
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
+from api.v1.communications.realtime import broadcast_notification_event
+from apps.accounts.models import UserSettingsModel
 from apps.notifications.models import Notification, NotificationType, NotificationTargetType
+
+
+PREF_FIELD_BY_TYPE = {
+    NotificationType.TASK_ASSIGNED: "inapp_tasks",
+    NotificationType.TASK_COMMENT: "inapp_tasks",
+    NotificationType.TASK_DUE: "inapp_tasks",
+    NotificationType.TASK_OVERDUE: "inapp_tasks",
+    NotificationType.PROJECT_ADDED: "inapp_projects",
+    NotificationType.PROJECT_INVITATION: "inapp_projects",
+    NotificationType.WORKSPACE_INVITATION: "inapp_workspaces",
+    NotificationType.OWNERSHIP_TRANSFER: "inapp_workspaces",
+    NotificationType.MENTION: "inapp_mentions",
+}
+
+GROUP_WINDOW = timedelta(minutes=10)
 
 
 class NotificationService:
@@ -70,6 +89,11 @@ class NotificationService:
             notification.is_read = True
             notification.read_at = timezone.now()
             notification.save(update_fields=["is_read", "read_at"])
+            broadcast_notification_event(
+                user.id,
+                "notification.updated",
+                {"notification_id": str(notification.id), "is_read": True},
+            )
 
         return notification
 
@@ -81,6 +105,11 @@ class NotificationService:
         ).update(
             is_read=True,
             read_at=timezone.now(),
+        )
+        broadcast_notification_event(
+            user.id,
+            "notification.updated",
+            {"all_read": True, "unread_count": 0},
         )
 
         return {
@@ -97,13 +126,20 @@ class NotificationService:
         except Notification.DoesNotExist:
             raise NotFound("Notification not found.")
 
+        deleted_id = str(notification.id)
         notification.delete()
+        unread_count = Notification.objects.filter(
+            recipient=user,
+            is_read=False,
+        ).count()
+        broadcast_notification_event(
+            user.id,
+            "notification.updated",
+            {"deleted_id": deleted_id, "unread_count": unread_count},
+        )
 
         return {
-            "unread_count": Notification.objects.filter(
-                recipient=user,
-                is_read=False,
-            ).count(),
+            "unread_count": unread_count,
         }
 
     @staticmethod
@@ -111,25 +147,123 @@ class NotificationService:
         Notification.objects.filter(
             recipient=user,
         ).delete()
+        broadcast_notification_event(
+            user.id,
+            "notification.cleared",
+            {"unread_count": 0},
+        )
 
         return {
             "unread_count": 0,
         }
+
+    @staticmethod
+    def _is_inapp_enabled(user_id, notification_type):
+        pref_field = PREF_FIELD_BY_TYPE.get(notification_type)
+        if not pref_field:
+            return True
+        val = (
+            UserSettingsModel.objects
+            .filter(user_id=user_id)
+            .values_list(pref_field, flat=True)
+            .first()
+        )
+        return True if val is None else bool(val)
+
+    @staticmethod
+    def _disabled_recipient_ids(user_ids, notification_type):
+        pref_field = PREF_FIELD_BY_TYPE.get(notification_type)
+        if not pref_field or not user_ids:
+            return set()
+        return set(
+            UserSettingsModel.objects
+            .filter(user_id__in=user_ids, **{pref_field: False})
+            .values_list("user_id", flat=True)
+        )
+
+    @staticmethod
+    def _create_or_group_notification(
+        *,
+        actor,
+        recipient,
+        workspace,
+        title,
+        message,
+        notification_type,
+        target_type=None,
+        target_id=None,
+    ):
+        if actor == recipient:
+            return None
+        if not NotificationService._is_inapp_enabled(recipient.id, notification_type):
+            return None
+
+        if target_type and target_id:
+            cutoff = timezone.now() - GROUP_WINDOW
+            existing = (
+                Notification.objects
+                .filter(
+                    recipient=recipient,
+                    notification_type=notification_type,
+                    target_type=target_type,
+                    target_id=target_id,
+                    is_read=False,
+                    created_at__gte=cutoff,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if existing is not None:
+                existing.actor = actor
+                existing.title = title
+                existing.message = message
+                existing.save(update_fields=["actor", "title", "message"])
+                broadcast_notification_event(
+                    recipient.id,
+                    "notification.updated",
+                    {"notification_id": str(existing.id), "grouped": True},
+                )
+                return existing
+
+        notif = Notification.objects.create(
+            actor=actor,
+            recipient=recipient,
+            workspace=workspace,
+            title=title,
+            message=message,
+            notification_type=notification_type,
+            target_type=target_type,
+            target_id=target_id,
+        )
+        broadcast_notification_event(
+            recipient.id,
+            "notification.created",
+            {"notification_id": str(notif.id)},
+        )
+        return notif
 
 
 
     @staticmethod
     def project_created(actor, workspace, project):
 
-        recipients = (
+        recipients = list(
             workspace.members
             .exclude(user=actor)
             .select_related("user")
         )
+        disabled_ids = NotificationService._disabled_recipient_ids(
+            [m.user_id for m in recipients],
+            NotificationType.PROJECT_ADDED,
+        )
 
         notifications = []
+        enabled_user_ids = []
 
         for member in recipients:
+            if member.user_id in disabled_ids:
+                continue
+            enabled_user_ids.append(member.user_id)
             notifications.append(
                 Notification(
                     actor=actor,
@@ -143,16 +277,15 @@ class NotificationService:
                 )
             )
 
-        Notification.objects.bulk_create(notifications)
+        if notifications:
+            Notification.objects.bulk_create(notifications)
+            for uid in enabled_user_ids:
+                broadcast_notification_event(uid, "notification.created", {})
 
 
     @staticmethod
     def project_member_added(actor, recipient, project):
-
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=project.workspace,
@@ -166,11 +299,7 @@ class NotificationService:
 
     @staticmethod
     def task_assigned(actor, recipient, workspace, task):
-
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=workspace,
@@ -183,10 +312,7 @@ class NotificationService:
 
     @staticmethod
     def workspace_invitation_sent(actor, recipient, workspace, invitation):
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=workspace,
@@ -199,10 +325,7 @@ class NotificationService:
 
     @staticmethod
     def workspace_invitation_accepted(actor, recipient, workspace, invitation):
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=workspace,
@@ -215,10 +338,7 @@ class NotificationService:
 
     @staticmethod
     def workspace_member_removed(actor, recipient, workspace):
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=workspace,
@@ -231,10 +351,7 @@ class NotificationService:
 
     @staticmethod
     def workspace_member_role_changed(actor, recipient, workspace, role):
-        if actor == recipient:
-            return
-
-        Notification.objects.create(
+        return NotificationService._create_or_group_notification(
             actor=actor,
             recipient=recipient,
             workspace=workspace,
@@ -247,6 +364,12 @@ class NotificationService:
 
     @staticmethod
     def message_mentioned(actor, recipients, workspace, conversation, message):
+        candidate_recipients = [r for r in recipients if r.id != actor.id]
+        disabled_ids = NotificationService._disabled_recipient_ids(
+            [r.id for r in candidate_recipients],
+            NotificationType.MENTION,
+        )
+        enabled_recipients = [r for r in candidate_recipients if r.id not in disabled_ids]
         notifications = [
             Notification(
                 actor=actor,
@@ -258,8 +381,9 @@ class NotificationService:
                 target_type=NotificationTargetType.MESSAGE,
                 target_id=message.id,
             )
-            for recipient in recipients
-            if recipient.id != actor.id
+            for recipient in enabled_recipients
         ]
         if notifications:
             Notification.objects.bulk_create(notifications)
+            for recipient in enabled_recipients:
+                broadcast_notification_event(recipient.id, "notification.created", {})

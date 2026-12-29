@@ -1,5 +1,8 @@
 import { timeAgo } from "./formatDate";
 import { env } from "../config";
+import { getNotificationRoute } from "../lib/notificationRoute";
+
+export { getNotificationRoute };
 
 export const AVATAR_COLORS = [
   "bg-violet-500",
@@ -44,6 +47,7 @@ export function mapNotification(n) {
     body: n.message,
     time: timeAgo(n.created_at),
     createdAt: n.created_at,
+    workspaceId: n.workspace_id || null,
     targetType: n.target_type,
     targetId: n.target_id,
     canAcceptWorkspaceInvitation:

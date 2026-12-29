@@ -5,6 +5,7 @@ import {
   useNotificationsQuery,
 } from "../../hooks/queries/useNotificationsQuery";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
+import { getNotificationRoute } from "../../utils/notifications";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { SkeletonCardList } from "../../components/ui/Skeleton";
 
@@ -240,7 +241,13 @@ export default function Notifications() {
               <NotificationRow
                 key={notif.id}
                 notif={notif}
-                onRead={markOneRead}
+                onRead={(id) => {
+                  markOneRead(id);
+                  if (!notif.canAcceptWorkspaceInvitation) {
+                    const targetRoute = getNotificationRoute(notif);
+                    if (targetRoute) navigate(targetRoute);
+                  }
+                }}
                 onDismiss={dismissOne}
                 onAcceptInvitation={acceptInvitation}
                 isAcceptingInvitation={acceptingInvitationId === notif.id}

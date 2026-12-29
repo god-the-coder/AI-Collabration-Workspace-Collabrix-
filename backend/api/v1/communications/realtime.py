@@ -210,3 +210,34 @@ def broadcast_workspace_event(event_type, workspace_id, data=None, project_id=No
                 user_id,
                 exc_info=True,
             )
+
+
+def broadcast_notification_event(user_id, event_type, data=None):
+    """
+    Broadcast a real-time notification event (`notification.created`,
+    `notification.updated`, or `notification.cleared`) to all active WebSocket
+    sessions of `user_id`. Never raises if Redis is unavailable.
+    """
+    channel_layer = get_channel_layer()
+    if channel_layer is None or not user_id:
+        return
+
+    payload = {
+        "type": event_type,
+        "event_id": str(uuid.uuid4()),
+        "timestamp": timezone.now().isoformat(),
+        "data": data or {},
+    }
+
+    try:
+        async_to_sync(channel_layer.group_send)(
+            user_group_name(user_id),
+            {"type": "workspace.event", "payload": payload},
+        )
+    except Exception:
+        logger.warning(
+            "Failed to broadcast %s to user %s",
+            event_type,
+            user_id,
+            exc_info=True,
+        )
