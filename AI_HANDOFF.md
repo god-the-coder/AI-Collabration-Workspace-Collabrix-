@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(files): add checksum deduplication, streaming download, storage cleanup, and upload progress`.**
+  - Added `checksum` (`SHA-256` in 64KB chunks) to `apps.files.models.File` (`files/0005_file_checksum`) for workspace-scoped duplicate-upload prevention, plus `BLOCKED_EXTENSIONS` security validation in `FileUploadSerializer`.
+  - Added permission-gated streaming download `GET /api/v1/files/<file_id>/download/` (`FileDownloadAPIView` using `FileResponse`) and background storage cleanup (`_cleanup_deleted_file_storage`) on `delete_file`.
+  - Added `frontend/src/lib/fileValidation.js`, upload progress (`onUploadProgress`) + `getFileDownloadUrl` in `frontend/src/api/file.api.js`, and progress bar, retry button, and lazy image previews in `frontend/src/pages/Workspaces/WorkspaceFiles.jsx`.
+  - Added backend (`backend/api/v1/files/tests.py`) and frontend (`frontend/src/lib/fileValidation.test.js`) tests.
 - **2026-12-29 — `feat(notifications): add preference filtering, grouping, real-time sync, and navigation`.**
   - Added `broadcast_notification_event` in `backend/api/v1/communications/realtime.py` and wired real-time `notification.created` / `notification.updated` / `notification.cleared` broadcasts into `backend/api/v1/notifications/services.py` for multi-session unread/read synchronization.
   - Added `UserSettingsModel` preference enforcement (`inapp_tasks`, `inapp_projects`, `inapp_workspaces`, `inapp_mentions`) and 10-minute unread notification grouping (`_create_or_group_notification`) in `NotificationService`.

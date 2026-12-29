@@ -1,4 +1,6 @@
+from django.http import FileResponse
 from rest_framework import generics
+from rest_framework.exceptions import NotFound
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -73,3 +75,19 @@ class FileDetailAPIView(APIView):
             print(type(e))
             print(e)
             raise
+
+
+class FileDownloadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, file_id):
+        file_obj = FileService.get_file_for_download(user=request.user, file_id=file_id)
+        if not file_obj.file:
+            raise NotFound("File content is unavailable.")
+
+        return FileResponse(
+            file_obj.file.open("rb"),
+            as_attachment=True,
+            filename=file_obj.original_name,
+            content_type=file_obj.mime_type or "application/octet-stream",
+        )

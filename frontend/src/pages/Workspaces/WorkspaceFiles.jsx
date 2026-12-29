@@ -3,9 +3,11 @@ import { useParams } from 'react-router-dom';
 import {
   getWorkspaceFiles,
   uploadWorkspaceFile,
+  getFileDownloadUrl,
   renameFile,
   deleteFile,
 } from '../../api/file.api';
+import { validateUploadFile } from '../../lib/fileValidation';
 import { extractApiError } from '../../utils/apiError';
 import { timeAgo } from '../../utils/formatDate';
 import SearchInput from '../../components/common/SearchInput';
@@ -52,7 +54,9 @@ export default function WorkspaceFiles() {
   const [sortBy, setSortBy] = useState('Newest');
 
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState(null);
+  const [failedFile, setFailedFile] = useState(null);
   const fileInputRef = useRef(null);
 
   const fetchFiles = async () => {
@@ -76,15 +80,36 @@ export default function WorkspaceFiles() {
   const handleFileSelect = async (selected) => {
     if (!selected) return;
 
+    const validation = validateUploadFile(selected);
+    if (!validation.valid) {
+      setUploadError(validation.error);
+      setFailedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     setIsUploading(true);
+    setUploadProgress(0);
     setUploadError(null);
+    setFailedFile(null);
     try {
-      const resp = await uploadWorkspaceFile(workspaceId, selected);
-      setFiles((prev) => [resp.data, ...prev]);
+      const resp = await uploadWorkspaceFile(workspaceId, selected, {
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      });
+      setFiles((prev) => {
+        const withoutDup = prev.filter((f) => f.id !== resp.data.id);
+        return [resp.data, ...withoutDup];
+      });
     } catch (err) {
       setUploadError(extractApiError(err, 'Failed to upload file.'));
+      setFailedFile(selected);
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -149,13 +174,33 @@ export default function WorkspaceFiles() {
           <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/12 to-transparent transition-transform duration-700 group-hover/btn:translate-x-full" />
           <span className="relative flex items-center gap-1.5">
             <UploadIcon />
-            {isUploading ? 'Uploading…' : 'Upload Files'}
+            {isUploading ? `Uploading… ${uploadProgress}%` : 'Upload Files'}
           </span>
         </button>
       </div>
 
+      {isUploading && (
+        <div className="mt-3 overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.08]">
+          <div
+            className="h-1.5 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-150"
+            style={{ width: `${Math.max(5, uploadProgress)}%` }}
+          />
+        </div>
+      )}
+
       {uploadError && (
-        <p className="mt-3 text-[13px] text-red-500">{uploadError}</p>
+        <div className="mt-3 flex items-center gap-3 text-[13px] text-red-500">
+          <span>{uploadError}</span>
+          {failedFile && !isUploading && (
+            <button
+              type="button"
+              onClick={() => handleFileSelect(failedFile)}
+              className="rounded-lg bg-red-50 px-2.5 py-1 text-[12px] font-semibold text-red-600 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       )}
 
       {/* Toolbar */}
@@ -282,9 +327,18 @@ function FileRow({ file, onRenamed, onDeleted }) {
     <div className="group flex flex-col gap-3 rounded-2xl border border-zinc-200/70 bg-white/70 p-4 backdrop-blur-sm transition-colors duration-200 hover:border-zinc-300/80 hover:bg-zinc-50/60 dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-white/[0.1] dark:hover:bg-white/[0.035] sm:grid sm:grid-cols-[minmax(0,1fr)_170px_120px_120px] sm:items-center sm:gap-4">
       {/* File info */}
       <div className="flex min-w-0 items-center gap-3">
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${type.bg} ${type.text}`}>
-          {type.icon}
-        </span>
+        {file.file_type === 'IMAGE' && file.url ? (
+          <img
+            src={file.url}
+            alt={file.original_name}
+            loading="lazy"
+            className="h-10 w-10 shrink-0 rounded-xl border border-zinc-200/70 object-cover dark:border-white/[0.08]"
+          />
+        ) : (
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${type.bg} ${type.text}`}>
+            {type.icon}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           {isRenaming ? (
             <input
@@ -345,7 +399,7 @@ function FileRow({ file, onRenamed, onDeleted }) {
           <EyeIcon />
         </a>
         <a
-          href={file.url}
+          href={getFileDownloadUrl(file.id)}
           download={file.original_name}
           aria-label={`Download ${file.original_name}`}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-zinc-300"

@@ -68,6 +68,13 @@ class File(UUIDModel, TimeStampedModel):
 
     file_size = models.BigIntegerField()
 
+    checksum = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+    )
+
     is_deleted = models.BooleanField(default=False)
 
     deleted_at = models.DateTimeField(

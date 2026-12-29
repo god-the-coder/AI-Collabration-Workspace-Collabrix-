@@ -4,6 +4,9 @@ from apps.files.models import File
 from apps.accounts.models import UserModel
 
 MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50 MB
+BLOCKED_EXTENSIONS = {
+    "exe", "bat", "cmd", "sh", "msi", "ps1", "vbs", "com", "scr", "pif", "jar",
+}
 
 
 class FileUploaderSerializer(serializers.ModelSerializer):
@@ -64,6 +67,11 @@ class FileUploadSerializer(serializers.Serializer):
         if value.size > MAX_UPLOAD_SIZE:
             raise serializers.ValidationError(
                 "File is too large. Maximum upload size is 50MB."
+            )
+        ext = value.name.rsplit(".", 1)[-1].lower() if "." in value.name else ""
+        if ext in BLOCKED_EXTENSIONS:
+            raise serializers.ValidationError(
+                f"Files with .{ext} extension are not permitted for security reasons."
             )
         return value
 
