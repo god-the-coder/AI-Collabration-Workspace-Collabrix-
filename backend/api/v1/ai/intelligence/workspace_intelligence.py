@@ -6,6 +6,7 @@ from uuid import UUID
 
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from api.v1.ai.cache import get_cached_intelligence, set_cached_intelligence
 from api.v1.ai.context.sources import (
     ActivityDataSource,
     ProjectDataSource,
@@ -31,8 +32,15 @@ class WorkspaceIntelligenceService:
         workspace_id: UUID,
         project_id: UUID | None = None,
         include_ai_narrative: bool = True,
+        use_cache: bool = True,
     ) -> dict[str, Any]:
+        # Always enforce authorization before reading or writing cache.
         self._authorize(user_id, workspace_id)
+
+        if use_cache:
+            cached = get_cached_intelligence(user_id, workspace_id, project_id)
+            if cached is not None:
+                return cached
 
         workspace = WorkspaceDataSource.get_workspace_context(user_id, workspace_id)
         members = WorkspaceMemberDataSource.list_members(user_id, workspace_id, limit=50)
@@ -154,7 +162,7 @@ class WorkspaceIntelligenceService:
             except AIError:
                 ai_insight_summary = None
 
-        return {
+        result = {
             "facts": facts,
             "derived_insights": {
                 "risks": risks,
@@ -163,6 +171,9 @@ class WorkspaceIntelligenceService:
             },
             "sources": sources,
         }
+        if use_cache:
+            set_cached_intelligence(user_id, workspace_id, result, project_id)
+        return result
 
     @staticmethod
     def _authorize(user_id: UUID, workspace_id: UUID) -> None:

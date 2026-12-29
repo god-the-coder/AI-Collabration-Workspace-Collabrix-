@@ -7,6 +7,13 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 12 testing, evaluation, monitoring, and caching`.**
+  Added structured latency/error/token/cost tracking in
+  `backend/api/v1/ai/monitoring.py` (`AIMetricsRegistry`, `GET /api/v1/ai/metrics/`)
+  wired into `AIService.generate_response()`, permission-scoped intelligence
+  caching in `backend/api/v1/ai/cache.py` (`WorkspaceIntelligenceService`),
+  3 Phase 12 evaluation/monitoring/caching tests in `backend/api/v1/ai/tests.py`,
+  and the production-readiness review in `backend/api/v1/ai/PRODUCTION_READINESS.md`.
 - **2026-12-29 — `feat(ai): implement Phase 11 advanced retrieval and workspace intelligence`.**
   Added `HybridRetriever` (`backend/api/v1/ai/intelligence/hybrid_retriever.py`)
   combining SQL `ContextEngine` and semantic `VectorRetriever` with relevance

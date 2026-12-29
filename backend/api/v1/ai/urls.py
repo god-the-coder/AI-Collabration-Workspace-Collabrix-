@@ -6,6 +6,7 @@ from api.v1.ai.views import (
     AIChatAPIView,
     AIConversationDetailAPIView,
     AIConversationListCreateAPIView,
+    AIMetricsAPIView,
     KnowledgeDocumentDetailAPIView,
     KnowledgeDocumentListCreateAPIView,
     KnowledgeSearchAPIView,
@@ -45,5 +46,10 @@ urlpatterns = [
         "intelligence/summary/",
         WorkspaceIntelligenceSummaryAPIView.as_view(),
         name="ai-intelligence-summary",
+    ),
+    path(
+        "metrics/",
+        AIMetricsAPIView.as_view(),
+        name="ai-metrics",
     ),
 ]

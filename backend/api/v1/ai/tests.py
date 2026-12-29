@@ -25,6 +25,7 @@ from api.v1.ai.context.engine import (
 )
 from api.v1.ai.conversation.manager import ConversationManager
 from api.v1.ai.intelligence import HybridRetriever, WorkspaceIntelligenceService
+from api.v1.ai.monitoring import ai_metrics
 from api.v1.ai.rag import (
     BaseEmbeddingProvider,
     DocumentIngestionService,
@@ -780,6 +781,110 @@ class BasicAIAssistantAPITests(APITestCase):
         )
         self.assertEqual(res.status_code, drf_status.HTTP_403_FORBIDDEN)
 
+
+class Phase12EvaluationAndMonitoringTests(APITestCase):
+    def setUp(self):
+        ai_metrics.reset()
+        self.user = UserModel.objects.create_user(
+            username="p12_alice", email="p12_alice@example.com", password="Password123!"
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="p12_bob", email="p12_bob@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="Eval WS", slug="eval-ws-p12", owner=self.user
+        )
+        WorkspaceSetting.objects.create(
+            workspace=self.ws, ai_enabled=True, ai_file_access_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        self.proj = Project.objects.create(
+            workspace=self.ws, owner=self.user, name="Eval Proj", status=ProjectStatus.ACTIVE
+        )
+        Task.objects.create(
+            workspace=self.ws,
+            project=self.proj,
+            created_by=self.user,
+            title="Audit security",
+            status=TaskStatus.TODO,
+        )
+
+    def test_intent_and_retrieval_evaluation_across_queries(self):
+        samples = [
+            ("What tasks are open?", "TASK_QUERY", {"tasks"}),
+            ("How is Eval Proj progressing?", "PROJECT_STATUS", {"projects", "tasks"}),
+            ("Give me a workspace overview", "WORKSPACE_OVERVIEW", {"projects", "tasks", "members"}),
+            ("Summarize recent activity logs", "ACTIVITY_SUMMARY", {"activities", "conversations"}),
+            ("Show team workload by member", "TEAM_WORKLOAD", {"members", "tasks"}),
+        ]
+        for query, expected_intent, expected_sources in samples:
+            stub = _StubAIService(
+                json.dumps(
+                    {
+                        "intent": expected_intent,
+                        "confidence": 0.9,
+                        "entities": {},
+                        "needs_clarification": False,
+                    }
+                )
+            )
+            res = IntentClassifier(ai_service=stub).classify(query)
+            self.assertEqual(res.intent.value, expected_intent)
+            self.assertTrue(expected_sources.issubset(set(res.required_sources)))
+
+    @patch("api.v1.ai.integrations.groq_provider.urllib.request.urlopen")
+    @override_settings(AI_PROVIDER="groq", GROQ_API_KEY="gsk_test_123")
+    def test_monitoring_records_latency_tokens_cost_and_errors(self, mock_urlopen):
+        mock_urlopen.return_value = _FakeHTTPResponse(
+            {
+                "model": "openai/gpt-oss-20b",
+                "choices": [{"message": {"content": "Tracked response"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+            }
+        )
+        service = AIService()
+        self.assertEqual(service.run("Ping"), "Tracked response")
+
+        mock_urlopen.side_effect = TimeoutError("timed out")
+        with self.assertRaises(AITimeoutError):
+            service.run("Ping timeout")
+
+        self.client.force_authenticate(user=self.user)
+        metrics_res = self.client.get(reverse("ai:ai-metrics"))
+        self.assertEqual(metrics_res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(metrics_res.data["total_requests"], 2)
+        self.assertEqual(metrics_res.data["failed_requests"], 1)
+        self.assertEqual(metrics_res.data["timeout_requests"], 1)
+        self.assertEqual(metrics_res.data["total_tokens"], 150)
+        self.assertGreater(metrics_res.data["estimated_cost_usd"], 0.0)
+
+    def test_intelligence_cache_is_permission_scoped(self):
+        svc = WorkspaceIntelligenceService()
+        first = svc.generate_summary(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            include_ai_narrative=False,
+            use_cache=True,
+        )
+        second = svc.generate_summary(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            include_ai_narrative=False,
+            use_cache=True,
+        )
+        self.assertEqual(first, second)
+
+        # Outsider is still blocked even when authorized user's summary is cached
+        with self.assertRaises(Exception):
+            svc.generate_summary(
+                user_id=self.outsider.id,
+                workspace_id=self.ws.id,
+                include_ai_narrative=False,
+                use_cache=True,
+            )
+
         self.client.force_authenticate(user=self.user)
         self.ws_setting.ai_enabled = False
         self.ws_setting.save(update_fields=["ai_enabled"])
@@ -1225,3 +1330,107 @@ class HybridRetrievalAndIntelligenceTests(APITestCase):
             format="json",
         )
         self.assertEqual(res.status_code, drf_status.HTTP_403_FORBIDDEN)
+
+
+class Phase12EvaluationAndMonitoringTests(APITestCase):
+    def setUp(self):
+        ai_metrics.reset()
+        self.user = UserModel.objects.create_user(
+            username="p12_alice", email="p12_alice@example.com", password="Password123!"
+        )
+        self.outsider = UserModel.objects.create_user(
+            username="p12_bob", email="p12_bob@example.com", password="Password123!"
+        )
+        self.ws = Workspace.objects.create(
+            name="Eval WS", slug="eval-ws-p12", owner=self.user
+        )
+        WorkspaceSetting.objects.create(
+            workspace=self.ws, ai_enabled=True, ai_file_access_enabled=True
+        )
+        WorkspaceMember.objects.create(
+            workspace=self.ws, user=self.user, role=WorkspaceRole.OWNER
+        )
+        self.proj = Project.objects.create(
+            workspace=self.ws, owner=self.user, name="Eval Proj", status=ProjectStatus.ACTIVE
+        )
+        Task.objects.create(
+            workspace=self.ws,
+            project=self.proj,
+            created_by=self.user,
+            title="Audit security",
+            status=TaskStatus.TODO,
+        )
+
+    def test_intent_and_retrieval_evaluation_across_queries(self):
+        samples = [
+            ("What tasks are open?", "TASK_QUERY", {"tasks"}),
+            ("How is Eval Proj progressing?", "PROJECT_STATUS", {"projects", "tasks"}),
+            ("Give me a workspace overview", "WORKSPACE_OVERVIEW", {"projects", "tasks", "members"}),
+            ("Summarize recent activity logs", "ACTIVITY_SUMMARY", {"activities", "conversations"}),
+            ("Show team workload by member", "TEAM_WORKLOAD", {"members", "tasks"}),
+        ]
+        for query, expected_intent, expected_sources in samples:
+            stub = _StubAIService(
+                json.dumps(
+                    {
+                        "intent": expected_intent,
+                        "confidence": 0.9,
+                        "entities": {},
+                        "needs_clarification": False,
+                    }
+                )
+            )
+            res = IntentClassifier(ai_service=stub).classify(query)
+            self.assertEqual(res.intent.value, expected_intent)
+            self.assertTrue(expected_sources.issubset(set(res.required_sources)))
+
+    @patch("api.v1.ai.integrations.groq_provider.urllib.request.urlopen")
+    @override_settings(AI_PROVIDER="groq", GROQ_API_KEY="gsk_test_123")
+    def test_monitoring_records_latency_tokens_cost_and_errors(self, mock_urlopen):
+        mock_urlopen.return_value = _FakeHTTPResponse(
+            {
+                "model": "openai/gpt-oss-20b",
+                "choices": [{"message": {"content": "Tracked response"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+            }
+        )
+        service = AIService()
+        self.assertEqual(service.run("Ping"), "Tracked response")
+
+        mock_urlopen.side_effect = TimeoutError("timed out")
+        with self.assertRaises(AITimeoutError):
+            service.run("Ping timeout")
+
+        self.client.force_authenticate(user=self.user)
+        metrics_res = self.client.get(reverse("ai:ai-metrics"))
+        self.assertEqual(metrics_res.status_code, drf_status.HTTP_200_OK)
+        self.assertEqual(metrics_res.data["total_requests"], 2)
+        self.assertEqual(metrics_res.data["failed_requests"], 1)
+        self.assertEqual(metrics_res.data["timeout_requests"], 1)
+        self.assertEqual(metrics_res.data["total_tokens"], 150)
+        self.assertGreater(metrics_res.data["estimated_cost_usd"], 0.0)
+
+    def test_intelligence_cache_is_permission_scoped(self):
+        svc = WorkspaceIntelligenceService()
+        first = svc.generate_summary(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            include_ai_narrative=False,
+            use_cache=True,
+        )
+        second = svc.generate_summary(
+            user_id=self.user.id,
+            workspace_id=self.ws.id,
+            include_ai_narrative=False,
+            use_cache=True,
+        )
+        self.assertEqual(first, second)
+
+        # Outsider is still blocked even when authorized user's summary is cached
+        with self.assertRaises(Exception):
+            svc.generate_summary(
+                user_id=self.outsider.id,
+                workspace_id=self.ws.id,
+                include_ai_narrative=False,
+                use_cache=True,
+            )

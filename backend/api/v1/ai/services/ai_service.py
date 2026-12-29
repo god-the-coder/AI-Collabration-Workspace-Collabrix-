@@ -1,8 +1,10 @@
-"""AI Service: centralized, provider-agnostic execution layer."""
+"""AI Service: centralized, provider-agnostic execution layer with monitoring."""
 
 from abc import ABC, abstractmethod
 from typing import Any
 
+from api.v1.ai.exceptions import AIError, AITimeoutError
+from api.v1.ai.monitoring import ai_metrics, track_ai_latency
 from ..providers.base import BaseAIProvider, ProviderRequest, ProviderResponse
 from ..providers.factory import get_ai_provider
 
@@ -62,7 +64,40 @@ class AIService(BaseAIService):
             temperature=temperature,
             max_tokens=max_tokens,
         )
-        return self.provider.generate(request)
+
+        provider = self.provider
+        provider_name = getattr(provider, "provider_name", provider.__class__.__name__)
+        model_name = getattr(provider, "model", "unknown")
+
+        with track_ai_latency() as elapsed_ms:
+            try:
+                response = provider.generate(request)
+                ai_metrics.record(
+                    provider_name=response.provider_name,
+                    model_name=response.model_name,
+                    latency_ms=elapsed_ms(),
+                    status="success",
+                    usage=response.usage,
+                )
+                return response
+            except AITimeoutError as exc:
+                ai_metrics.record(
+                    provider_name=provider_name,
+                    model_name=model_name,
+                    latency_ms=elapsed_ms(),
+                    status="timeout",
+                    error=str(exc),
+                )
+                raise
+            except AIError as exc:
+                ai_metrics.record(
+                    provider_name=provider_name,
+                    model_name=model_name,
+                    latency_ms=elapsed_ms(),
+                    status="error",
+                    error=str(exc),
+                )
+                raise
 
     def run(
         self,
