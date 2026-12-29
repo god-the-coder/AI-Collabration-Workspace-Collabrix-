@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(frontend): adopt TanStack Query server state and route code splitting`.**
+  Installed `@tanstack/react-query` (`frontend/package.json`), added
+  `frontend/src/lib/queryClient.js` (`queryClient` + `queryKeys`), wrapped the
+  app in `QueryClientProvider` (`frontend/src/main.jsx`), and created reusable
+  query hooks under `frontend/src/hooks/queries/` (`useNotificationsQuery`,
+  `useTasksQuery`, `useProjectsQuery`, `useActivityQuery`). Migrated
+  `Navbar.jsx`, `Dashboard.jsx`, and `Tasks.jsx` to shared cached queries with
+  automatic invalidation. Fixed `uiStore.closeSidebar` bug in
+  `frontend/src/store/uiStore.js` (covered by `frontend/src/lib/uiStore.test.js`).
+  Converted `frontend/src/routes/AppRoute.jsx` to `React.lazy()` + `Suspense`
+  and added `manualChunks` in `frontend/vite.config.js`.
 - **2026-12-29 — `feat(ai): wire frontend AIAssistant and AIProjectSummary to /api/v1/ai/*`.**
   Updated `frontend/src/api/aiAssistant.api.js` with clients for
   `/api/v1/ai/chat/`, `/api/v1/ai/conversations/`, `/api/v1/ai/knowledge/`,

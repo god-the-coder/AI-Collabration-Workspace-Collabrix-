@@ -1,8 +1,10 @@
-import CreateProjectModal from "../Projects/CreateProjectModal";
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import CreateTaskModal from "./CreateTaskModal";
 import TaskDetailsDrawer from "./TaskDetailsDrawer";
-import { getGlobalTasks } from "../../api/task.api";
+import {
+  useGlobalTasksQuery,
+  useInvalidateTasks,
+} from "../../hooks/queries/useTasksQuery";
 import { Flame, AlertTriangle, CalendarDays } from "lucide-react";
 import SearchInput from "../../components/common/SearchInput";
 import { Skeleton, SkeletonCardList } from "../../components/ui/Skeleton";
@@ -332,41 +334,15 @@ const mapTaskToUI = (task) => {
 export default function Tasks() {
 
   const [showModal, setShowModal] = useState(false);
-
-  const [taskData, setTaskData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-
-
-
-  const fetchGlobalTasks = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-
-      const response = await getGlobalTasks();
-
-      console.log("GLOBAL TASKS:", response.data);
-
-      setTaskData(response.data);
-    } catch (err) {
-      console.error("Global tasks fetch error:", err);
-
-      setError(
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        "Failed to load tasks."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchGlobalTasks();
-  }, [fetchGlobalTasks]);
+  const { data: taskData, isLoading, error: queryError, refetch } = useGlobalTasksQuery();
+  const invalidateTasks = useInvalidateTasks();
+  const error = queryError
+    ? queryError.response?.data?.detail ||
+      queryError.response?.data?.message ||
+      "Failed to load tasks."
+    : null;
 
 
   if (isLoading) {
@@ -407,7 +383,7 @@ export default function Tasks() {
         </p>
 
         <button
-          onClick={() => window.location.reload()}
+          onClick={() => refetch()}
           className="px-4 py-2 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
         >
           Retry
@@ -541,7 +517,7 @@ export default function Tasks() {
                 tasks={dueTodayTasks}
                 badgeCls="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
-                onTaskUpdated={fetchGlobalTasks}
+                onTaskUpdated={invalidateTasks}
               />
               <TaskSection
                 icon={<AlertTriangle className="h-4 w-4 text-red-500" />}
@@ -550,7 +526,7 @@ export default function Tasks() {
                 tasks={overdueTasks}
                 badgeCls="bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
-                onTaskUpdated={fetchGlobalTasks}
+                onTaskUpdated={invalidateTasks}
               />
               <TaskSection
                 icon={<CalendarDays className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />}
@@ -559,7 +535,7 @@ export default function Tasks() {
                 tasks={upcomingTasks}
                 badgeCls="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
                 emptyMessage={searchQuery ? "No tasks match your search." : undefined}
-                onTaskUpdated={fetchGlobalTasks}
+                onTaskUpdated={invalidateTasks}
               />
             </>
           );

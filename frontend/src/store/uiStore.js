@@ -1,23 +1,13 @@
 import { create } from "zustand";
 
-
 const useUIStore = create((set) => ({
+  sidebarOpen: false,
 
-    sidebarOpen : false,
+  openSidebar: () => set({ sidebarOpen: true }),
 
-    openSidebar : () => set({
-        sidebarOpen : true
-    }),
+  closeSidebar: () => set({ sidebarOpen: false }),
 
-    closeSidebar : () => {
-        sidebarOpen : false;
-    },
-
-    toggleSidebar : () => set((state) => ({
-        sidebarOpen: !state.sidebarOpen, 
-    })),
-
+  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
 }));
-
 
 export default useUIStore;

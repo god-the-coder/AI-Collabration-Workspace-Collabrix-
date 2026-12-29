@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
-import { globalProjects } from "../../api/project.api";
-import { getGlobalTasks } from "../../api/task.api";
-import { myActivityWS } from "../../api/activity.api";
-import { getNotifications } from "../../api/notification.api";
+import { useGlobalProjectsQuery } from "../../hooks/queries/useProjectsQuery";
+import { useGlobalTasksQuery } from "../../hooks/queries/useTasksQuery";
+import { useMyActivityQuery } from "../../hooks/queries/useActivityQuery";
+import { useNotificationsQuery } from "../../hooks/queries/useNotificationsQuery";
 import { Skeleton } from "../../components/ui/Skeleton";
 
 function formatRelativeTime(isoString) {
@@ -34,77 +34,40 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [projects, setProjects] = useState([]);
-  const [projectSummary, setProjectSummary] = useState(null);
-  const [focusTasks, setFocusTasks] = useState([]);
-  const [taskOverview, setTaskOverview] = useState(null);
-  const [recentActivity, setRecentActivity] = useState([]);
-  const [notifications, setNotifications] = useState([]);
+  const { data: projectsData, isLoading: projectsLoading } = useGlobalProjectsQuery();
+  const { data: tasksData, isLoading: tasksLoading } = useGlobalTasksQuery();
+  const { data: activityData, isLoading: activityLoading } = useMyActivityQuery(1);
+  const { data: notificationsData = [], isLoading: notificationsLoading } = useNotificationsQuery();
 
-  useEffect(() => {
-    let cancelled = false;
+  const isLoading = projectsLoading || tasksLoading || activityLoading || notificationsLoading;
+  const projects = Array.isArray(projectsData?.projects) ? projectsData.projects : [];
+  const projectSummary = projectsData?.summary || null;
+  const taskOverview = tasksData?.overview || null;
 
-    async function loadDashboard() {
-      const [projRes, taskRes, actRes, notiRes] = await Promise.allSettled([
-        globalProjects(),
-        getGlobalTasks(),
-        myActivityWS(1),
-        getNotifications(),
-      ]);
+  const focusTasks = useMemo(() => {
+    const overdue = (tasksData?.overdue?.tasks || []).map((t) => ({ ...t, _bucket: "overdue" }));
+    const dueToday = (tasksData?.due_today?.tasks || []).map((t) => ({ ...t, _bucket: "due" }));
+    const upcoming = (tasksData?.upcoming?.tasks || []).map((t) => ({ ...t, _bucket: "upcoming" }));
+    return [...overdue, ...dueToday, ...upcoming].slice(0, 5);
+  }, [tasksData]);
 
-      if (cancelled) return;
+  const recentActivity = useMemo(() => {
+    const items = Array.isArray(activityData?.results)
+      ? activityData.results
+      : Array.isArray(activityData)
+        ? activityData
+        : [];
+    return items.slice(0, 5);
+  }, [activityData]);
 
-      if (projRes.status === "fulfilled") {
-        const data = projRes.value?.data;
-        setProjects(Array.isArray(data?.projects) ? data.projects : []);
-        setProjectSummary(data?.summary || null);
-      }
-
-      if (taskRes.status === "fulfilled") {
-        const data = taskRes.value?.data;
-        setTaskOverview(data?.overview || null);
-        const overdue = (data?.overdue?.tasks || []).map((t) => ({ ...t, _bucket: "overdue" }));
-        const dueToday = (data?.due_today?.tasks || []).map((t) => ({ ...t, _bucket: "due" }));
-        const upcoming = (data?.upcoming?.tasks || []).map((t) => ({ ...t, _bucket: "upcoming" }));
-        setFocusTasks([...overdue, ...dueToday, ...upcoming].slice(0, 5));
-      }
-
-      if (actRes.status === "fulfilled") {
-        const data = actRes.value?.data;
-        const items = Array.isArray(data?.results)
-          ? data.results
-          : Array.isArray(data)
-            ? data
-            : [];
-        setRecentActivity(items.slice(0, 5));
-      }
-
-      if (notiRes.status === "fulfilled") {
-        const data = notiRes.value?.data;
-        const items = Array.isArray(data?.results)
-          ? data.results
-          : Array.isArray(data)
-            ? data
-            : [];
-        setNotifications(items.slice(0, 5));
-      }
-
-      setIsLoading(false);
-    }
-
-    loadDashboard();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const notifications = notificationsData.slice(0, 5);
 
   const displayName =
     [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
     user?.username ||
     "there";
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const unreadCount = notificationsData.filter((n) => n.unread).length;
 
   return (
     <div className="mx-auto max-w-[1200px] px-6 py-6 lg:px-8">
@@ -577,7 +540,9 @@ function UpdatesSection({ notifications, isLoading, onViewAll }) {
               <div key={item.id} className="relative flex items-start gap-3 py-3">
                 <div
                   className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${
-                    item.is_read ? "bg-zinc-400 dark:bg-zinc-600" : "bg-indigo-500"
+                    item.unread === false || item.is_read
+                      ? "bg-zinc-400 dark:bg-zinc-600"
+                      : "bg-indigo-500"
                   }`}
                 >
                   <span className="scale-[0.6]"><SparkleIcon /></span>
@@ -587,7 +552,7 @@ function UpdatesSection({ notifications, isLoading, onViewAll }) {
                     {item.title || item.message}
                   </p>
                   <p className="mt-0.5 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                    {formatRelativeTime(item.created_at)}
+                    {item.time || formatRelativeTime(item.created_at)}
                   </p>
                 </div>
               </div>

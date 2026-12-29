@@ -6,12 +6,9 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
 import {
-  getNotifications,
-  markNotificationRead,
-  markAllNotificationsRead,
-  clearAllNotifications,
-} from "../../api/notification.api";
-import { mapNotification } from "../../utils/notifications";
+  useNotificationMutations,
+  useNotificationsQuery,
+} from "../../hooks/queries/useNotificationsQuery";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 
 /* =====================================================================
@@ -294,34 +291,19 @@ function ProfileMenu({ user }) {
 function NotificationMenu() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const [items, setItems] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [acceptingInvitationId, setAcceptingInvitationId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const containerRef = useRef(null);
 
+  const { data: items = [], isLoading } = useNotificationsQuery();
+  const {
+    markRead: markReadMutation,
+    markAllRead: markAllReadMutation,
+    clearAll: clearAllMutation,
+    invalidate: invalidateNotifications,
+  } = useNotificationMutations();
+
   const unreadCount = items.filter((n) => n.unread).length;
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchNotifications() {
-      try {
-        const res = await getNotifications();
-        if (!isMounted) return;
-        setItems((res.data?.notifications || []).map(mapNotification));
-      } catch (err) {
-        console.error("Failed to load notifications", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
-
-    fetchNotifications();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   useEffect(() => {
     function handlePointerDown(e) {
@@ -341,9 +323,8 @@ function NotificationMenu() {
   }, []);
 
   async function markAllRead() {
-    setItems((prev) => prev.map((n) => ({ ...n, unread: false })));
     try {
-      await markAllNotificationsRead();
+      await markAllReadMutation.mutateAsync();
     } catch (err) {
       console.error("Failed to mark all notifications read", err);
     }
@@ -352,13 +333,10 @@ function NotificationMenu() {
   async function markOneRead(id) {
     const target = items.find((n) => n.id === id);
     if (!target || !target.unread) return;
-
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
     try {
-      await markNotificationRead(id);
+      await markReadMutation.mutateAsync(id);
     } catch (err) {
       console.error("Failed to mark notification read", err);
-      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: true } : n)));
     }
   }
 
@@ -367,11 +345,7 @@ function NotificationMenu() {
     setActionError(null);
     try {
       const response = await acceptInvitationFromNotificationWS(notif.id);
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === notif.id ? { ...item, unread: false } : item
-        )
-      );
+      await invalidateNotifications();
       setIsOpen(false);
       const workspaceId = response.data?.workspace?.id;
       navigate(workspaceId ? `/workspaces/${workspaceId}` : "/workspaces");
@@ -388,13 +362,10 @@ function NotificationMenu() {
   }
 
   async function clearAll() {
-    const previous = items;
-    setItems([]);
     try {
-      await clearAllNotifications();
+      await clearAllMutation.mutateAsync();
     } catch (err) {
       console.error("Failed to clear notifications", err);
-      setItems(previous);
     }
   }
 

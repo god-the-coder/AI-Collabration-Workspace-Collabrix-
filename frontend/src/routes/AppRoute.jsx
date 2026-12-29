@@ -1,190 +1,105 @@
-
-
-
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import GuestRoute from "./GuestRoute";
+import { Suspense, lazy } from "react";
+import { Routes, Route } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
-
-// Landing
-import Landing from "../pages/Landing/Landing";
-
-// auth
-import Login from "../pages/Auth/Login";
-import Register from "../pages/Auth/Register";
-import ForgotPassword from "../pages/Auth/ForgotPassword";
-import ResetPassword from "../pages/Auth/ResetPassword";
-
-// dashboard
-import Dashboard from "../pages/Dashboard/Dashboard";
 import DashboardLayout from "../components/layout/DashboardLayout";
-
-// workspace
 import WorkspaceLayout from "../components/layout/WorkSpaceLayout";
-import WorkspaceOverview from "../pages/Workspaces/WorkspaceOverview";
-import Workspaces from "../pages/Workspaces/Workspaces";
-import WorkspaceProjects from "../pages/Workspaces/WorkspaceProjects";
-import WorkspaceMembers from "../pages/Workspaces/WorkspaceMembers";
-import WorkspaceSettings from "../pages/Workspaces/WorkspaceSettings";
-import WorkspaceFiles from "../pages/Workspaces/WorkspaceFiles";
-
-// projects
-import Projects from "../pages/Projects/Projects";
-import Overview from "../pages/Projects/Overview";
 import ProjectLayout from "../components/layout/ProjectLayout";
-import ProjectTasks from "../pages/Projects/ProjectTasks";
-import ProjectMembers from "../pages/Projects/ProjectMembers";
+import { Skeleton } from "../components/ui/Skeleton";
 
+const Landing = lazy(() => import("../pages/Landing/Landing"));
+const Login = lazy(() => import("../pages/Auth/Login"));
+const Register = lazy(() => import("../pages/Auth/Register"));
+const ForgotPassword = lazy(() => import("../pages/Auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("../pages/Auth/ResetPassword"));
+const Dashboard = lazy(() => import("../pages/Dashboard/Dashboard"));
+const WorkspaceOverview = lazy(() => import("../pages/Workspaces/WorkspaceOverview"));
+const Workspaces = lazy(() => import("../pages/Workspaces/Workspaces"));
+const WorkspaceProjects = lazy(() => import("../pages/Workspaces/WorkspaceProjects"));
+const WorkspaceMembers = lazy(() => import("../pages/Workspaces/WorkspaceMembers"));
+const WorkspaceSettings = lazy(() => import("../pages/Workspaces/WorkspaceSettings"));
+const WorkspaceFiles = lazy(() => import("../pages/Workspaces/WorkspaceFiles"));
+const Projects = lazy(() => import("../pages/Projects/Projects"));
+const Overview = lazy(() => import("../pages/Projects/Overview"));
+const ProjectTasks = lazy(() => import("../pages/Projects/ProjectTasks"));
+const ProjectMembers = lazy(() => import("../pages/Projects/ProjectMembers"));
+const Tasks = lazy(() => import("../pages/Tasks/Tasks"));
+const AIAssistant = lazy(() => import("../pages/AIAssistant/AiAssistant"));
+const Profile = lazy(() => import("../pages/Profile/Profile"));
+const Settings = lazy(() => import("../pages/Settings/Settings"));
+const Chats = lazy(() => import("../pages/chats/Chats"));
+const Notifications = lazy(() => import("../pages/Notifications/Notifications"));
+const AcceptInvitation = lazy(() => import("../pages/Invitations/AcceptInvitation"));
+const Test = lazy(() => import("../pages/Test"));
 
-// tasks
-import Tasks from "../pages/Tasks/Tasks";
-
-// ai-assistant
-import AIAssistant from "../pages/AIAssistant/AiAssistant";
-
-// profile
-import Profile from "../pages/Profile/Profile";
-
-// settings
-import Settings from "../pages/Settings/Settings";
-
-// communication module
-import Chats from "../pages/chats/Chats";
-
-// notifications
-import Notifications from "../pages/Notifications/Notifications";
-
-// invitations
-import AcceptInvitation from "../pages/Invitations/AcceptInvitation";
-
-import Test from "../pages/Test";
-
+function RouteFallback() {
+  return (
+    <div className="mx-auto max-w-[1200px] space-y-4 px-6 py-8 lg:px-8">
+      <Skeleton className="h-7 w-48" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-40 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
 
 function AppRoutes() {
-    return (
-        <Routes>
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/test" element={<Test />} />
 
-            <Route path="/test" element={<Test />} />
+        {/* Landing */}
+        <Route path="/" element={<Landing />} />
 
-            {/* Landing */}
-            <Route path="/" element={<Landing />} />
+        {/* Guest Routes */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/invitations/:token/accept" element={<AcceptInvitation />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password/:token" element={<ResetPassword />} />
 
-            {/* Guest Routes */}
-            <Route
-                path="/login"
-                element={
-                    // <GuestRoute>
-                    <Login />
-                    // </GuestRoute>
-                }
-            />
+        {/* Protected Application */}
+        <Route
+          element={
+            <ProtectedRoute>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/workspaces" element={<Workspaces />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/tasks" element={<Tasks />} />
+          <Route path="/ai-assistant" element={<AIAssistant />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/notifications" element={<Notifications />} />
 
-            <Route
-                path="/register"
-                element={
-                    // <GuestRoute>
-                    <Register />
-                    // </GuestRoute>
-                }
-            />
+          {/* Workspace Module */}
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceLayout />}>
+            <Route index element={<WorkspaceOverview />} />
+            <Route path="projects" element={<WorkspaceProjects />} />
+            <Route path="members" element={<WorkspaceMembers />} />
+            <Route path="chat" element={<Chats />} />
+            <Route path="settings" element={<WorkspaceSettings />} />
+            <Route path="files" element={<WorkspaceFiles />} />
+          </Route>
 
-            <Route
-                path="/invitations/:token/accept"
-                element={<AcceptInvitation />}
-            />
+          {/* Project Module */}
+          <Route path="/projects/:projectId" element={<ProjectLayout />}>
+            <Route index element={<Overview />} />
+            <Route path="tasks" element={<ProjectTasks />} />
+            <Route path="members" element={<ProjectMembers />} />
+            <Route path="chats" element={<Chats />} />
+          </Route>
 
-            <Route
-                path="/forgot-password"
-                element={<ForgotPassword />}
-            />
-
-            <Route
-                path="/reset-password/:token"
-                element={<ResetPassword />}
-            />
-
-            {/* Protected Application */}
-
-            <Route
-                element={
-                    <ProtectedRoute>
-                        <DashboardLayout />
-                    </ProtectedRoute> 
-                }
-            >
-
-                {/* Dashboard */}
-                <Route path="/dashboard" element={<Dashboard />} />
-
-                {/* Global Modules */}
-                <Route path="/workspaces" element={<Workspaces />} />
-                <Route path="/projects" element={<Projects />} />
-                <Route path="/tasks" element={<Tasks />} />
-                <Route path="/ai-assistant" element={<AIAssistant />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/notifications" element={<Notifications />} />
-
-                {/* Workspace Module */}
-                <Route
-                    path="/workspaces/:workspaceId"
-                    element={<WorkspaceLayout />}
-                >
-                    <Route index element={<WorkspaceOverview />} />
-
-                    <Route
-                        path="projects"
-                        element={<WorkspaceProjects />}
-                    />
-
-                    <Route
-                        path="members"
-                        element={<WorkspaceMembers />}
-                    />
-
-                    <Route
-                        path="chat"
-                        element={<Chats />}
-                    />
-
-                    <Route
-                        path="settings"
-                        element={<WorkspaceSettings />}
-                    />
-
-                    <Route
-                        path="files"
-                        element={<WorkspaceFiles />}
-                    />
-                </Route>
-
-
-
-                <Route
-                    path="/projects/:projectId"
-                    element={<ProjectLayout />}
-                >
-                    <Route index element={<Overview />} />
-
-                    <Route path="tasks" element={<ProjectTasks />} />
-
-                    <Route path="members" element={<ProjectMembers />} />
-
-                    <Route path="chats" element={<Chats />} />
-
-                </Route>
-
-                <Route path="/chats" element={<Chats />} />
-
-            </Route>
-
-
-
-
-
-
-
-        </Routes>
-    );
+          <Route path="/chats" element={<Chats />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  );
 }
 
 export default AppRoutes;
