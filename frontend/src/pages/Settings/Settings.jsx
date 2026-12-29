@@ -4,6 +4,7 @@ import useSettingsStore from "../../store/settingsStore";
 import useAuthStore from "../../store/authStore";
 import { extractApiError } from "../../utils/apiError";
 import Avatar from "../../components/common/Avatar";
+import { Skeleton, SkeletonText } from "../../components/ui/Skeleton";
 
 const EMAIL_NOTIFICATIONS = [
   { field: "email_task_assigned",         label: "Task Assigned",        description: "Get notified when a task is assigned to you." },
@@ -90,7 +91,25 @@ export default function Settings() {
   if (isLoading && !isLoaded) {
     return (
       <div className="mx-auto max-w-[1100px] px-6 py-6 lg:px-8">
-        <p className="text-[13.5px] text-zinc-500 dark:text-zinc-400">Loading settings…</p>
+        <Skeleton className="h-7 w-36" />
+        <Skeleton className="mt-2 h-4 w-72" />
+        <div className="mt-8 grid gap-6 lg:grid-cols-4">
+          <div className="space-y-2">
+            {[1, 2, 3, 4].map((idx) => (
+              <Skeleton key={idx} className="h-9 w-full rounded-xl" />
+            ))}
+          </div>
+          <div className="space-y-4 lg:col-span-3">
+            <div className="rounded-2xl border border-zinc-200/70 bg-white/70 p-6 dark:border-white/[0.06] dark:bg-white/[0.025]">
+              <Skeleton className="h-5 w-40" />
+              <SkeletonText lines={4} className="mt-4" />
+            </div>
+            <div className="rounded-2xl border border-zinc-200/70 bg-white/70 p-6 dark:border-white/[0.06] dark:bg-white/[0.025]">
+              <Skeleton className="h-5 w-44" />
+              <SkeletonText lines={3} className="mt-4" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }

@@ -10,6 +10,7 @@ import {
 import { mapNotification } from "../../utils/notifications";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import { SkeletonCardList } from "../../components/ui/Skeleton";
 
 const NOTIF_TYPE_CONFIG = {
   mention: {
@@ -257,11 +258,7 @@ export default function Notifications() {
       {/* Content */}
       <div className="mt-6">
         {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <p className="text-[13px] text-zinc-500 dark:text-zinc-400">
-              Loading notifications...
-            </p>
-          </div>
+          <SkeletonCardList count={5} heightClass="h-20" />
         ) : error ? (
           <div className="flex flex-col items-center justify-center gap-3 py-20">
             <p className="text-[13px] text-red-500">{error}</p>

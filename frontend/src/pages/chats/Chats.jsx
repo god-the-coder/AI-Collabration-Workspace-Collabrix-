@@ -8,6 +8,7 @@ import useAuthStore from '../../store/authStore';
 import useChatStore from '../../store/chatStore';
 import { extractApiError } from '../../utils/apiError';
 import { getMediaUrl } from '../../utils/media';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 /* ======================================================================
    Chats.jsx
@@ -1867,14 +1868,18 @@ function ErrorBanner({ message, onDismiss }) {
   );
 }
 
-function LoadingState({ label }) {
+function LoadingState() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-      <svg className="h-5 w-5 animate-spin text-indigo-500" viewBox="0 0 24 24" fill="none">
-        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-      </svg>
-      <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">{label}</p>
+    <div className="flex h-full flex-col gap-3 p-4">
+      {[1, 2, 3, 4, 5].map((idx) => (
+        <div key={idx} className="flex items-start gap-3">
+          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

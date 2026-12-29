@@ -5,6 +5,7 @@ import TaskDetailsDrawer from "./TaskDetailsDrawer";
 import { getGlobalTasks } from "../../api/task.api";
 import { Flame, AlertTriangle, CalendarDays } from "lucide-react";
 import SearchInput from "../../components/common/SearchInput";
+import { Skeleton, SkeletonCardList } from "../../components/ui/Skeleton";
 
 const PRIORITY = {
   critical: {
@@ -370,10 +371,29 @@ export default function Tasks() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          Loading tasks...
-        </p>
+      <div className="mx-auto max-w-[1200px] px-6 py-6 lg:px-8">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-40" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+          <Skeleton className="h-10 w-32 rounded-xl" />
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[1, 2, 3, 4].map((idx) => (
+            <div
+              key={idx}
+              className="rounded-2xl border border-zinc-200/70 bg-white/70 p-5 dark:border-white/[0.06] dark:bg-white/[0.025]"
+            >
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="mt-3 h-7 w-12" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-8 space-y-4">
+          <Skeleton className="h-5 w-28" />
+          <SkeletonCardList count={4} heightClass="h-24" />
+        </div>
       </div>
     );
   }

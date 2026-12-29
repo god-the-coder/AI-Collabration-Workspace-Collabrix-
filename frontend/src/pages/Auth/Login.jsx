@@ -18,6 +18,7 @@ export default function Login() {
     email: "",
     password: ""
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
 
   const handleLogin = async () => {
@@ -140,7 +141,7 @@ export default function Login() {
                   <div>
                     <Field
                       label="Password"
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       placeholder="••••••••••"
                       value={formData.password}
                       onChange={(e) => setFormData({
@@ -148,6 +149,16 @@ export default function Login() {
                         password: e.target.value,
                       })}
                       icon={<LockIcon />}
+                      rightElement={
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="text-zinc-400 transition-colors hover:text-zinc-600 focus:outline-none dark:text-zinc-500 dark:hover:text-zinc-300"
+                        >
+                          {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                        </button>
+                      }
                     />
                     <div className="mt-2 text-right">
                       <NavLink
@@ -224,7 +235,7 @@ function OAuthButton({ icon, label }) {
   );
 }
 
-function Field({ label, type, placeholder, icon, value, onChange }) {
+function Field({ label, type, placeholder, icon, value, onChange, rightElement }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-[13px] font-medium text-zinc-600 dark:text-zinc-300">
@@ -241,8 +252,29 @@ function Field({ label, type, placeholder, icon, value, onChange }) {
           value={value}
           className="w-full bg-transparent text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500/70"
         />
+        {rightElement && <span className="flex shrink-0 items-center">{rightElement}</span>}
       </span>
     </label>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    </svg>
   );
 }
 

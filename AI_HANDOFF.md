@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ui): add dynamic dashboard, login password toggle, and skeleton loading`.**
+  Replaced static fixture data in `frontend/src/pages/Dashboard/Dashboard.jsx`
+  with live API calls (`globalProjects`, `getGlobalTasks`, `myActivityWS`,
+  `getNotifications`), user greeting from `useAuthStore`, and interactive
+  navigation. Added a show/hide password toggle (`EyeIcon` / `EyeOffIcon`) to
+  `frontend/src/pages/Auth/Login.jsx`. Added reusable `Skeleton`, `SkeletonText`,
+  and `SkeletonCardList` components in `frontend/src/components/ui/Skeleton.jsx`
+  and wired skeleton loading states into `Dashboard.jsx`, `Tasks.jsx`,
+  `TaskDetailsDrawer.jsx`, `Notifications.jsx`, `Settings.jsx`, and `Chats.jsx`.
+  Verified with ESLint (on `Skeleton.jsx`, `Dashboard.jsx`, `Login.jsx`,
+  `Notifications.jsx`, `Chats.jsx`) and `npm run build`.
 - **2026-12-29 — `feat(tasks): allow updating tasks including completed tasks`.**
   Added `PATCH`/`PUT /api/v1/tasks/<task_id>/` via `UpdateTaskSerializer`,
   `TaskActionService.update_task`, and `DeleteTaskAPIView.patch`/`put` in

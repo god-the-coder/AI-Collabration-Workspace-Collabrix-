@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getDetailedTask, updateTask } from '../../api/task.api';
+import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
 
 /* ======================================================================
    TaskDetailsDrawer.jsx
@@ -247,10 +248,24 @@ export default function TaskDetailsDrawer({ onClose, taskId, onTaskUpdated }) {
         <div
           role="dialog"
           aria-modal="true"
-          className="absolute right-0 top-0 flex h-full w-full items-center justify-center border-l border-zinc-200/70 bg-white shadow-[-20px_0_50px_-12px_rgba(0,0,0,0.15)] dark:border-white/[0.08] dark:bg-[#111218] dark:shadow-[-24px_0_60px_-12px_rgba(0,0,0,0.6)] sm:w-[80%] md:w-[620px]"
+          className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-zinc-200/70 bg-white p-6 shadow-[-20px_0_50px_-12px_rgba(0,0,0,0.15)] dark:border-white/[0.08] dark:bg-[#111218] dark:shadow-[-24px_0_60px_-12px_rgba(0,0,0,0.6)] sm:w-[80%] md:w-[620px]"
         >
-          <div className="text-sm text-zinc-500 dark:text-zinc-400">
-            Loading task...
+          <Skeleton className="h-6 w-2/3" />
+          <div className="mt-3 flex gap-2">
+            <Skeleton className="h-5 w-24 rounded-full" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+          </div>
+          <div className="mt-8 space-y-4 border-y border-zinc-100 py-5 dark:border-white/[0.05]">
+            {[1, 2, 3, 4].map((idx) => (
+              <div key={idx} className="flex items-center gap-4">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-40" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 space-y-3">
+            <Skeleton className="h-3 w-24" />
+            <SkeletonText lines={4} />
           </div>
         </div>
       </div>
