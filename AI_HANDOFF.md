@@ -19,6 +19,16 @@
   Frontend production build and Python syntax compilation passed. The focused
   backend tests could not run because Django is not installed in this
   worktree; SMTP delivery was not tested with live credentials.
+- **2026-12-29 — `fix(auth): complete email password reset delivery`.**
+  Connected the existing forgot-password/reset pages and endpoints to the
+  configured SMTP sender. Reset emails now greet the account holder and link
+  to the existing one-hour reset form. Successful new requests invalidate
+  older links; delivery failures are logged and their unsent token is
+  invalidated while the generic response preserves account-enumeration
+  protection. Successful reset consumes all outstanding reset tokens and
+  revokes existing sessions. Added API coverage for delivery, reset, expiry,
+  single-use links, unknown emails, and SMTP failure. Django tests remain
+  unrun because Django is unavailable in this worktree.
 - **2026-12-29 — `fix(chat): allow configured frontend WebSocket origins`.**
   Replaced host-only WebSocket origin validation with the explicit
   `CORS_ALLOWED_ORIGINS` allowlist, aligning WebSocket handshakes with the
