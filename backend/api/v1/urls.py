@@ -68,4 +68,9 @@ urlpatterns = [
         "ai/",
         include("api.v1.ai.urls")
     ),
+
+    path(
+        "search/",
+        include("api.v1.search.urls")
+    ),
 ]

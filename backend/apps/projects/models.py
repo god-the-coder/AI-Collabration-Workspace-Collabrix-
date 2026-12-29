@@ -92,6 +92,14 @@ class Project(UUIDModel, TimeStampedModel):
                 fields=["workspace", "is_deleted", "is_archived", "status"],
                 name="proj_ws_del_arch_status_idx",
             ),
+            models.Index(
+                fields=["workspace", "-updated_at"],
+                name="proj_ws_updated_idx",
+            ),
+            models.Index(
+                fields=["name"],
+                name="proj_name_idx",
+            ),
         ]
 
 

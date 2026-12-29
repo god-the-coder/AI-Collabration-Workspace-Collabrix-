@@ -1,7 +1,7 @@
 
 
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
@@ -10,6 +10,8 @@ import {
   useNotificationsQuery,
 } from "../../hooks/queries/useNotificationsQuery";
 import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
+
+const GlobalSearchModal = lazy(() => import("./GlobalSearchModal"));
 
 /* =====================================================================
    NOTIFICATIONS DATA
@@ -80,7 +82,21 @@ const NOTIF_TYPE_CONFIG = {
 ====================================================================== */
 
 export default function Navbar() {
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
+    <>
     <nav className="sticky top-0 z-50 flex h-14 shrink-0 items-center border-b border-zinc-200/70 bg-white/80 px-4 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/80 lg:px-6">
       {/* Left — Logo */}
       <div className="flex items-center gap-2.5">
@@ -90,22 +106,22 @@ export default function Navbar() {
 
       {/* Center — Search */}
       <div className="ml-8 hidden flex-1 justify-center md:flex">
-        <div className="relative w-full max-w-md">
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Open global search"
+          className="relative flex h-9 w-full max-w-md items-center rounded-xl border border-zinc-200 bg-zinc-100/60 pl-9 pr-14 text-left text-[13px] text-zinc-400 transition-colors hover:border-zinc-300 hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-zinc-500 dark:hover:border-white/[0.14]"
+        >
+          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
             <SearchIcon />
-          </div>
-          <input
-            type="text"
-            readOnly
-            placeholder="Search projects, tasks, chats, documents..."
-            className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-100/60 pl-9 pr-4 text-[13px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-          />
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+          </span>
+          <span className="truncate">Search projects, tasks, workspaces, people...</span>
+          <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
             <kbd className="hidden rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-500 sm:inline-block">
               ⌘K
             </kbd>
-          </div>
-        </div>
+          </span>
+        </button>
       </div>
 
       {/* Right — Actions */}
@@ -125,6 +141,13 @@ export default function Navbar() {
         <ProfileMenu user={CURRENT_USER} />
       </div>
     </nav>
+    <Suspense fallback={null}>
+      <GlobalSearchModal
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+      />
+    </Suspense>
+    </>
   );
 }
 

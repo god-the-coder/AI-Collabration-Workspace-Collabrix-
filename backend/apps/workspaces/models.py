@@ -27,6 +27,11 @@ class Workspace(UUIDModel, TimeStampedModel):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, null=False, blank=False, unique=True)
     description = models.TextField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["name"], name="ws_name_idx"),
+        ]
     
     def __str__(self):
         return self.name 

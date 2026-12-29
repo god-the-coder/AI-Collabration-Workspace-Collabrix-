@@ -99,6 +99,14 @@ class Task(UUIDModel, TimeStampedModel):
                 fields=["project", "status"],
                 name="task_proj_status_idx",
             ),
+            models.Index(
+                fields=["workspace", "-updated_at"],
+                name="task_ws_updated_idx",
+            ),
+            models.Index(
+                fields=["title"],
+                name="task_title_idx",
+            ),
         ]
 
     def __str__(self):

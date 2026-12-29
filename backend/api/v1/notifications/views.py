@@ -12,7 +12,18 @@ class NotificationListAPIView(APIView):
 
     def get(self, request):
      try:
-        data = NotificationService.get_notifications(request.user)
+        page = request.query_params.get("page", 1)
+        page_size = request.query_params.get("page_size", 30)
+        unread_param = str(request.query_params.get("unread", "")).lower() in ("1", "true", "yes")
+        query = request.query_params.get("q", "")
+
+        data = NotificationService.get_notifications(
+            request.user,
+            page=page,
+            page_size=page_size,
+            unread_only=unread_param,
+            query=query,
+        )
 
         serializer = NotificationListSerializer(data)
 

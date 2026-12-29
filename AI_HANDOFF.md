@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(search): implement global search, notification pagination, and DB search indexes`.**
+  - Added DB indexes (`task_ws_updated_idx`, `task_title_idx`, `proj_ws_updated_idx`, `proj_name_idx`, `ws_name_idx`) via migrations `tasks/0004`, `projects/0005`, `workspaces/0002`.
+  - Added `GET /api/v1/search/` (`backend/api/v1/search/`) with strict workspace-membership isolation, category filtering (`all`, `workspaces`, `projects`, `tasks`, `users`), `limit`/`has_more` slicing, and `.only()`/`.select_related()` payload optimization (`22.08 ms` across 400+ tasks).
+  - Added server-side pagination (`page`, `page_size`), `unread` filter, and `q` search to `GET /api/v1/notifications/` while preserving backward compatibility.
+  - Wired `GlobalSearchModal` (`⌘K` / `Ctrl+K`, 250ms debounce, `AbortController` cancellation, category filters, keyboard navigation, loading/empty/error states) into `frontend/src/components/common/Navbar.jsx` via `frontend/src/api/search.api.js` and `frontend/src/lib/searchHelpers.js`.
+  - Added backend (`backend/api/v1/search/tests.py`) and frontend (`frontend/src/lib/searchHelpers.test.js`) tests.
 - **2026-12-29 — `feat(frontend): standardize form validation, draft persistence, and debounced autosave`.**
   - Added `frontend/src/lib/formUtils.js` with reusable validators (`validateRequired`, `validateMinLength`, `validateMaxLength`, `validateEmail`, `validateSlug`, `runValidators`), `extractFieldErrors`, and `localStorage` draft persistence/conflict helpers (`readDraft`, `writeDraft`, `clearDraft`, `isDraftStale`, `isDraftDifferent`).
   - Added `frontend/src/hooks/useUnsavedChangesWarning.js` (`beforeunload` guard) and `frontend/src/hooks/useAutosaveDraft.js` (debounced local draft + backend autosave with `saving`/`saved`/`error`/`conflict` states and safe retry).

@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
@@ -7,22 +8,52 @@ from apps.notifications.models import Notification, NotificationType, Notificati
 class NotificationService:
 
     @staticmethod
-    def get_notifications(user):
-        notifications = (
+    def get_notifications(user, page=1, page_size=30, unread_only=False, query=""):
+        try:
+            safe_page = max(1, int(page))
+        except (TypeError, ValueError):
+            safe_page = 1
+
+        try:
+            safe_page_size = max(1, min(int(page_size), 100))
+        except (TypeError, ValueError):
+            safe_page_size = 30
+
+        qs = (
             Notification.objects
             .filter(recipient=user)
             .select_related("actor")
-            [:30]
         )
+
+        if unread_only:
+            qs = qs.filter(is_read=False)
+
+        q = (query or "").strip()
+        if q:
+            qs = qs.filter(Q(title__icontains=q) | Q(message__icontains=q))
+
+        total = qs.count()
+        offset = (safe_page - 1) * safe_page_size
+        notifications = list(qs[offset:offset + safe_page_size])
 
         unread_count = Notification.objects.filter(
             recipient=user,
             is_read=False
         ).count()
 
+        total_pages = max(1, (total + safe_page_size - 1) // safe_page_size)
+
         return {
             "unread_count": unread_count,
             "notifications": notifications,
+            "pagination": {
+                "page": safe_page,
+                "page_size": safe_page_size,
+                "total": total,
+                "total_pages": total_pages,
+                "has_next": safe_page < total_pages,
+                "has_previous": safe_page > 1,
+            },
         }
 
     @staticmethod

@@ -45,3 +45,4 @@ class NotificationSerializer(serializers.ModelSerializer):
 class NotificationListSerializer(serializers.Serializer):
     unread_count = serializers.IntegerField()
     notifications = NotificationSerializer(many=True)
+    pagination = serializers.DictField(required=False)
