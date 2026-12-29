@@ -1,15 +1,19 @@
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework import status
 from .services import ProjectsListService, NewProjectService, ProjectDetailService, ProjectOverviewService, ProjectTasksService
 from .serializers import ProjectOverviewSerializer,ProjectDetailSerializer,ProjectListSerializer, CreateProjectSerializer, CreateProjectResponseSerializer
-from .serializers import ProjectLogoUpdateSerializer
+from .serializers import ProjectLogoUpdateSerializer, ProjectArchiveUpdateSerializer
 from rest_framework.response import Response
 from .serializers import (
     ProjectMembersResponseSerializer,
     AvailableProjectMemberSerializer,
     AddProjectMembersSerializer,
+    MilestoneSerializer,
+    MilestoneCreateSerializer,
+    MilestoneUpdateSerializer,
 )
-from .services import ProjectMembersService
+from .services import ProjectMembersService, MilestoneService
 
 
 class ProjectsListRetrieveAPIView(APIView):
@@ -88,6 +92,38 @@ class ProjectLogoUpdateAPIView(APIView):
                 user=request.user,
                 project_id=project_id,
                 logo_file=serializer.validated_data["logo"]
+            )
+
+            project = ProjectDetailService.get_project(
+                project_id,
+                request.user
+            )
+
+            return Response(
+                ProjectDetailSerializer(project).data
+            )
+        except Exception as e:
+            print(type(e))
+            print(e)
+            raise
+
+
+class ProjectArchiveUpdateAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, project_id):
+        try:
+
+            serializer = ProjectArchiveUpdateSerializer(
+                data=request.data
+            )
+            serializer.is_valid(raise_exception=True)
+
+            ProjectDetailService.set_archived(
+                user=request.user,
+                project_id=project_id,
+                is_archived=serializer.validated_data["is_archived"]
             )
 
             project = ProjectDetailService.get_project(
@@ -197,4 +233,67 @@ class AvailableProjectMembersAPIView(APIView):
             print(type(e))
             print(e)
             raise
+
+
+class ProjectMilestonesAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, project_id):
+
+        milestones = MilestoneService.get_milestones(
+            request.user,
+            project_id
+        )
+
+        return Response(
+            MilestoneSerializer(milestones, many=True).data
+        )
+
+    def post(self, request, project_id):
+
+        serializer = MilestoneCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        milestone = MilestoneService.create_milestone(
+            user=request.user,
+            project_id=project_id,
+            validated_data=serializer.validated_data,
+        )
+
+        return Response(
+            MilestoneSerializer(milestone).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MilestoneDetailAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, project_id, milestone_id):
+
+        serializer = MilestoneUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+
+        milestone = MilestoneService.update_milestone(
+            user=request.user,
+            project_id=project_id,
+            milestone_id=milestone_id,
+            validated_data=serializer.validated_data,
+        )
+
+        return Response(
+            MilestoneSerializer(milestone).data
+        )
+
+    def delete(self, request, project_id, milestone_id):
+
+        MilestoneService.delete_milestone(
+            user=request.user,
+            project_id=project_id,
+            milestone_id=milestone_id,
+        )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -48,4 +48,19 @@ urlpatterns = [
         "settings/",
         include("api.v1.settings.urls")
     ),
+
+    path(
+        "activity/",
+        include("api.v1.activity.urls")
+    ),
+
+    path(
+        "files/",
+        include("api.v1.files.urls")
+    ),
+
+    path(
+        "communications/",
+        include("api.v1.communications.urls")
+    ),
 ]

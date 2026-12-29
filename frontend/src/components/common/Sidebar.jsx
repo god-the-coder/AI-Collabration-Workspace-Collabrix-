@@ -47,7 +47,7 @@ export default function Sidebar() {
         </div>
 
         {/* Bottom — Workspace card */}
-        <div className="mt-auto">
+        {/* <div className="mt-auto">
           <div className="rounded-xl border border-zinc-200/60 bg-zinc-50/80 px-3 py-3 dark:border-white/[0.05] dark:bg-white/[0.02]">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
               Workspace
@@ -59,7 +59,7 @@ export default function Sidebar() {
               8 members
             </p>
           </div>
-        </div>
+        </div> */}
       </div>
     </aside>
   );

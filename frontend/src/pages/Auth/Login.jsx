@@ -143,12 +143,12 @@ export default function Login() {
                       icon={<LockIcon />}
                     />
                     <div className="mt-2 text-right">
-                      <a
-                        href="#"
+                      <NavLink
+                        to="/forgot-password"
                         className="text-[13px] text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                       >
                         Forgot password?
-                      </a>
+                      </NavLink>
                     </div>
                   </div>
 

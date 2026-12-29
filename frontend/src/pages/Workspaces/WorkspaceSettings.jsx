@@ -7,6 +7,7 @@ import {
   deleteWorkspaceWS,
 } from '../../api/workspace.api';
 import Avatar from '../../components/common/Avatar';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
 /* ======================================================================
    WorkspaceSettings.jsx
@@ -58,6 +59,7 @@ export default function WorkspaceSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const fileInputRef = useRef(null);
 
@@ -175,18 +177,14 @@ export default function WorkspaceSettings() {
 
   const handleDelete = async () => {
     if (!isOwner) return;
-
-    const confirmed = window.confirm(
-      `This will permanently delete "${saved?.general?.name}" along with all its projects, tasks, files, and conversations. This cannot be undone. Are you sure?`
-    );
-    if (!confirmed) return;
-
     setIsDeleting(true);
     try {
       await deleteWorkspaceWS(workspaceId);
+      setShowDeleteConfirm(false);
       navigate('/workspaces');
     } catch (err) {
-      window.alert(extractError(err, 'Failed to delete workspace. Please try again.'));
+      setShowDeleteConfirm(false);
+      setSaveError(extractError(err, 'Failed to delete workspace. Please try again.'));
       setIsDeleting(false);
     }
   };
@@ -251,7 +249,7 @@ export default function WorkspaceSettings() {
           disabled={!isOwner}
         />
         {isOwner && (
-          <DangerZoneSection onDelete={handleDelete} isDeleting={isDeleting} />
+          <DangerZoneSection onDelete={() => setShowDeleteConfirm(true)} isDeleting={isDeleting} />
         )}
       </div>
 
@@ -263,6 +261,17 @@ export default function WorkspaceSettings() {
           error={saveError}
         />
       )}
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title="Delete Workspace?"
+        message={`This will permanently delete "${saved?.general?.name}" along with all its projects, tasks, files, and conversations. This cannot be undone.`}
+        confirmLabel="Delete Workspace"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </div>
   );
 }

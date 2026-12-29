@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import CreateTaskModal from "./CreateTaskModal";
 import TaskDetailsDrawer from "./TaskDetailsDrawer";
 import { getGlobalTasks } from "../../api/task.api";
+import { Flame, AlertTriangle, CalendarDays } from "lucide-react";
+import SearchInput from "../../components/common/SearchInput";
 
 const PRIORITY = {
   critical: {
@@ -333,6 +335,7 @@ export default function Tasks() {
   const [taskData, setTaskData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
 
 
@@ -393,6 +396,17 @@ export default function Tasks() {
     );
   }
 
+
+  const matchesSearch = (task) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      task.name?.toLowerCase().includes(q) ||
+      task.description?.toLowerCase().includes(q) ||
+      task.workspace?.toLowerCase().includes(q) ||
+      task.project?.toLowerCase().includes(q)
+    );
+  };
 
   const overview = taskData?.overview;
 
@@ -481,31 +495,52 @@ export default function Tasks() {
         ))}
       </div>
 
-
+      {/* ── Search ────────────────────────────────────────────────── */}
+      <div className="mt-6">
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search tasks..."
+          className="sm:w-72"
+        />
+      </div>
 
       {/* ── Task Sections ─────────────────────────────────────────── */}
       <div className="mt-8 flex flex-col gap-8 pb-8">
-        <TaskSection
-          emoji="🔥"
-          title="Due Today"
-          count={taskData?.due_today?.count ?? 0}
-          tasks={(taskData?.due_today?.tasks || []).map(mapTaskToUI)}
-          badgeCls="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
-        />
-        <TaskSection
-          emoji="⚠️"
-          title="Overdue"
-          count={taskData?.overdue?.count ?? 0}
-          tasks={(taskData?.overdue?.tasks || []).map(mapTaskToUI)}
-          badgeCls="bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
-        />
-        <TaskSection
-          emoji="📅"
-          title="Upcoming"
-          count={taskData?.upcoming?.count ?? 0}
-          tasks={(taskData?.upcoming?.tasks || []).map(mapTaskToUI)}
-          badgeCls="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
-        />
+        {(() => {
+          const dueTodayTasks = (taskData?.due_today?.tasks || []).map(mapTaskToUI).filter(matchesSearch);
+          const overdueTasks = (taskData?.overdue?.tasks || []).map(mapTaskToUI).filter(matchesSearch);
+          const upcomingTasks = (taskData?.upcoming?.tasks || []).map(mapTaskToUI).filter(matchesSearch);
+
+          return (
+            <>
+              <TaskSection
+                icon={<Flame className="h-4 w-4 text-amber-500" />}
+                title="Due Today"
+                count={dueTodayTasks.length}
+                tasks={dueTodayTasks}
+                badgeCls="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
+                emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+              />
+              <TaskSection
+                icon={<AlertTriangle className="h-4 w-4 text-red-500" />}
+                title="Overdue"
+                count={overdueTasks.length}
+                tasks={overdueTasks}
+                badgeCls="bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
+                emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+              />
+              <TaskSection
+                icon={<CalendarDays className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />}
+                title="Upcoming"
+                count={upcomingTasks.length}
+                tasks={upcomingTasks}
+                badgeCls="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
+                emptyMessage={searchQuery ? "No tasks match your search." : undefined}
+              />
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -539,7 +574,7 @@ function OverviewCard({ stat }) {
 
 // ─── TASK SECTION ──────────────────────────────────────────────────────────
 
-function TaskSection({ emoji, title, count, tasks, badgeCls }) {
+function TaskSection({ icon, title, count, tasks, badgeCls, emptyMessage }) {
 
   const [showTask, setShowTask] = useState(false);
   const [selectedTaskId, SetSelectedTaskId] = useState(null);
@@ -548,10 +583,12 @@ function TaskSection({ emoji, title, count, tasks, badgeCls }) {
   return (
     <section>
       {/* Section header */}
-      <div className="mb-4 flex items-center gap-2.5">
-        <span className="text-[16px] leading-none" role="img" aria-hidden="true">
-          {emoji}
-        </span>
+      <div className="mb-4 flex items-center gap-2">
+        {icon && (
+          <span className="flex items-center justify-center shrink-0">
+            {icon}
+          </span>
+        )}
         <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
           {title}
         </h2>
@@ -562,7 +599,7 @@ function TaskSection({ emoji, title, count, tasks, badgeCls }) {
 
       {/* Cards or empty state */}
       {tasks.length === 0 ? (
-        <EmptyState />
+        <EmptyState message={emptyMessage} />
       ) : (
         <div className="flex flex-col gap-3">
           {tasks.map((task) => (
@@ -687,7 +724,7 @@ function TaskCard({ task, onClick }) {
 
 // ─── EMPTY STATE ───────────────────────────────────────────────────────────
 
-function EmptyState() {
+function EmptyState({ message }) {
   return (
     <div className="relative overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 px-6 py-12 text-center backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
@@ -701,10 +738,10 @@ function EmptyState() {
       </div>
 
       <p className="text-[14px] font-semibold text-zinc-700 dark:text-zinc-300">
-        No Tasks Assigned
+        {message ? 'No Tasks Found' : 'No Tasks Assigned'}
       </p>
       <p className="mt-1 text-[13px] text-zinc-400 dark:text-zinc-500">
-        You're all caught up. Enjoy your day.
+        {message || "You're all caught up. Enjoy your day."}
       </p>
 
       {/* <button

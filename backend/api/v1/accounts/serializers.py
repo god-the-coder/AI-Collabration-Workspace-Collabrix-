@@ -95,6 +95,42 @@ class LoginSerializers(serializers.Serializer):
             raise serializers.ValidationError(
                 "Email and Password are required."
             )
-        
+
+        return attrs
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField(
+        max_length=255
+    )
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    token = serializers.CharField(
+        write_only=True
+    )
+
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        trim_whitespace=False
+    )
+
+    confirm_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False
+    )
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {
+                    "confirm_password": "password do not match"
+                }
+            )
         return attrs
 

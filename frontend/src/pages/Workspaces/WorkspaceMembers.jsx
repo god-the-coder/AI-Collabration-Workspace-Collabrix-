@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { membersWS, removeMemberWS, changeMemberRoleWS } from '../../api/workspace.api';
 import InviteWorkspaceMemberModal from './InviteWorkspaceMemberModal';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
 
 
@@ -456,6 +457,7 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const containerRef = useRef(null);
   useEffect(() => {
     function handlePointerDown(e) {
@@ -506,16 +508,15 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
   };
 
   const handleRemove = async () => {
-    if (!window.confirm(`Remove ${member.username} from this workspace?`)) {
-      return;
-    }
     setIsBusy(true);
     setActionError('');
     try {
       await removeMemberWS(workspaceId, member.user_id);
+      setShowRemoveConfirm(false);
       setIsOpen(false);
       if (onMemberChanged) onMemberChanged();
     } catch (err) {
+      setShowRemoveConfirm(false);
       setActionError(extractError(err));
     } finally {
       setIsBusy(false);
@@ -536,7 +537,8 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
   }
 
   return (
-    <div ref={containerRef} className="relative inline-block text-left">
+    <>
+      <div ref={containerRef} className="relative inline-block text-left">
       <button
         type="button"
         onClick={() => setIsOpen((p) => !p)}
@@ -583,7 +585,7 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
             type="button"
             role="menuitem"
             disabled={isBusy}
-            onClick={handleRemove}
+            onClick={() => { setIsOpen(false); setShowRemoveConfirm(true); }}
             className="flex w-full items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           >
             Remove Member
@@ -591,6 +593,18 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      open={showRemoveConfirm}
+        title={`Remove ${member.username}?`}
+        message="They will lose access to all projects and files in this workspace. You can invite them back later."
+        confirmLabel="Remove"
+        variant="danger"
+        isLoading={isBusy}
+        onConfirm={handleRemove}
+        onCancel={() => setShowRemoveConfirm(false)}
+      />
+    </>
   );
 }
 // ─── PENDING INVITATIONS ────────────────────────────────────────────────────

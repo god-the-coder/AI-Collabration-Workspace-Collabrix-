@@ -13,3 +13,9 @@ export const getCurrentUserAPI = () => {
 
 export const logout = () =>
     api.post("v1/auth/logout/");
+
+export const forgotPassword = (email) =>
+    api.post("v1/auth/forgot-password/", { email });
+
+export const resetPassword = (data) =>
+    api.post("v1/auth/reset-password/", data);

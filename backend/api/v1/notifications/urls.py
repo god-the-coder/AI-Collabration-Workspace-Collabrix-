@@ -3,6 +3,8 @@ from .views import (
     NotificationListAPIView,
     NotificationMarkReadAPIView,
     NotificationMarkAllReadAPIView,
+    NotificationDeleteAPIView,
+    NotificationClearAllAPIView,
 )
 
 urlpatterns = [
@@ -15,7 +17,15 @@ urlpatterns = [
         NotificationMarkAllReadAPIView.as_view()
     ),
     path(
+        "clear/",
+        NotificationClearAllAPIView.as_view()
+    ),
+    path(
         "<uuid:notification_id>/read/",
         NotificationMarkReadAPIView.as_view()
+    ),
+    path(
+        "<uuid:notification_id>/",
+        NotificationDeleteAPIView.as_view()
     ),
 ]

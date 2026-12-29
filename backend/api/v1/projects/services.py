@@ -1,6 +1,6 @@
-from apps.projects.models import ProjectMember, Project, ProjectStatus, ProjectRole
+from apps.projects.models import ProjectMember, Project, ProjectStatus, ProjectRole, Milestone, MilestoneStatus
 from django.utils import timezone
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Count, Prefetch, Q, Subquery, OuterRef
 from apps.workspaces.models import Workspace, WorkspaceRole, WorkspaceMember
 from apps.files.models import File, FileType
@@ -9,6 +9,8 @@ from apps.tasks.models import TaskStatus, Task
 from .serializers import TaskCardSerializer
 from datetime import timedelta
 from api.v1.notifications.services import NotificationService
+from apps.audit.models import EventLog, EventType, EventResourceType
+from api.v1.communications.lifecycle import ConversationLifecycleService
 
 class ProjectsListService:
 
@@ -31,7 +33,9 @@ class ProjectsListService:
     @staticmethod
     def get_projects_queryset(user):
         return Project.objects.filter(
-            members__user=user
+            members__user=user,
+            is_archived=False,
+            is_deleted=False
         ).select_related(
             "workspace",
             "logo"
@@ -96,6 +100,7 @@ class ProjectsListService:
 class NewProjectService:
 
     @staticmethod
+    @transaction.atomic
     def create_project(user, validated_data):
 
         workspace=Workspace.objects.filter(
@@ -128,13 +133,28 @@ class NewProjectService:
           role=ProjectRole.ADMIN,
         )
 
+        ConversationLifecycleService.ensure_project_conversation(
+            project=project,
+            owner=user,
+        )
+
         NotificationService.project_created(
           actor=user,
           workspace=workspace,
           project=project,
         )
 
-
+        EventLog.objects.create(
+          workspace=workspace,
+          project=project,
+          actor=user,
+          event_type=EventType.PROJECT_CREATED,
+          title="Project created",
+          description=f"{user.username} created project '{project.name}'.",
+          resource_type=EventResourceType.PROJECT,
+          resource_id=project.id,
+          metadata={},
+        )
 
         return project
 
@@ -221,6 +241,58 @@ class ProjectDetailService:
 
         project.logo = file
         project.save(update_fields=["logo"])
+
+        return project
+
+    @staticmethod
+    def set_archived(user, project_id, is_archived):
+
+        project = (
+            Project.objects
+            .filter(id=project_id)
+            .select_related("workspace")
+            .first()
+        )
+
+        if project is None:
+            raise NotFound("Project not found.")
+
+        membership = ProjectMember.objects.filter(
+            project=project,
+            user=user
+        ).first()
+
+        if membership is None or membership.role != ProjectRole.ADMIN:
+            raise PermissionDenied(
+                "Only project admins can archive or unarchive this project."
+            )
+
+        if project.is_archived == is_archived:
+            return project
+
+        project.is_archived = is_archived
+        project.archived_at = timezone.now() if is_archived else None
+        project.save(update_fields=["is_archived", "archived_at"])
+
+        EventLog.objects.create(
+            workspace=project.workspace,
+            project=project,
+            actor=user,
+            event_type=(
+                EventType.PROJECT_ARCHIVED
+                if is_archived
+                else EventType.PROJECT_UPDATED
+            ),
+            title="Project archived" if is_archived else "Project unarchived",
+            description=(
+                f"{user.username} archived project '{project.name}'."
+                if is_archived
+                else f"{user.username} unarchived project '{project.name}'."
+            ),
+            resource_type=EventResourceType.PROJECT,
+            resource_id=project.id,
+            metadata={},
+        )
 
         return project
 
@@ -519,6 +591,11 @@ class ProjectMembersService:
                 role=role,
             )
 
+            ConversationLifecycleService.add_project_member(
+                project=project,
+                user=member.user,
+            )
+
             existing_member_ids.add(target_user_id)
             added_members.append(member)
 
@@ -533,4 +610,187 @@ class ProjectMembersService:
         return ProjectMembersService.get_members(
             user, project_id
         )["members"]
+
+
+class MilestoneService:
+
+    @staticmethod
+    def _get_project_for_member(project_id, user):
+
+        project = Project.objects.filter(
+            id=project_id,
+            members__user=user,
+        ).select_related("workspace").first()
+
+        if project is None:
+            raise PermissionDenied(
+                "You don't have access to this project."
+            )
+
+        return project
+
+    @staticmethod
+    def _require_admin(project, user):
+
+        membership = ProjectMember.objects.filter(
+            project=project,
+            user=user,
+        ).first()
+
+        if membership is None or membership.role != ProjectRole.ADMIN:
+            raise PermissionDenied(
+                "Only project admins can manage milestones."
+            )
+
+        return membership
+
+    @staticmethod
+    def _with_task_counts(milestone):
+
+        milestone.tasks_count = milestone.tasks.count()
+        milestone.completed_tasks_count = milestone.tasks.filter(
+            status=TaskStatus.COMPLETED
+        ).count()
+
+        return milestone
+
+    @staticmethod
+    def get_milestones(user, project_id):
+
+        project = MilestoneService._get_project_for_member(project_id, user)
+
+        return Milestone.objects.filter(
+            project=project
+        ).annotate(
+            tasks_count=Count(
+                "tasks",
+                distinct=True,
+            ),
+            completed_tasks_count=Count(
+                "tasks",
+                filter=Q(tasks__status=TaskStatus.COMPLETED),
+                distinct=True,
+            ),
+        ).order_by("due_date")
+
+    @staticmethod
+    @transaction.atomic
+    def create_milestone(user, project_id, validated_data):
+
+        project = MilestoneService._get_project_for_member(project_id, user)
+        MilestoneService._require_admin(project, user)
+
+        try:
+            milestone = Milestone.objects.create(
+                project=project,
+                title=validated_data["title"],
+                description=validated_data.get("description", ""),
+                due_date=validated_data["due_date"],
+                status=validated_data.get("status", MilestoneStatus.PENDING),
+            )
+        except IntegrityError:
+            raise ValidationError(
+                {"title": "A milestone with this title already exists in this project."}
+            )
+
+        EventLog.objects.create(
+            workspace=project.workspace,
+            project=project,
+            actor=user,
+            event_type=EventType.MILESTONE_CREATED,
+            title="Milestone created",
+            description=f"{user.username} created milestone '{milestone.title}'.",
+            resource_type=EventResourceType.MILESTONE,
+            resource_id=milestone.id,
+            metadata={},
+        )
+
+        return MilestoneService._with_task_counts(milestone)
+
+    @staticmethod
+    @transaction.atomic
+    def update_milestone(user, project_id, milestone_id, validated_data):
+
+        project = MilestoneService._get_project_for_member(project_id, user)
+        MilestoneService._require_admin(project, user)
+
+        milestone = Milestone.objects.filter(
+            id=milestone_id,
+            project=project,
+        ).first()
+
+        if milestone is None:
+            raise NotFound("Milestone not found.")
+
+        was_completed = milestone.status == MilestoneStatus.COMPLETED
+
+        for field in ("title", "description", "due_date", "status"):
+            if field in validated_data:
+                setattr(milestone, field, validated_data[field])
+
+        try:
+            milestone.save()
+        except IntegrityError:
+            raise ValidationError(
+                {"title": "A milestone with this title already exists in this project."}
+            )
+
+        now_completed = milestone.status == MilestoneStatus.COMPLETED
+        just_completed = now_completed and not was_completed
+
+        EventLog.objects.create(
+            workspace=project.workspace,
+            project=project,
+            actor=user,
+            event_type=(
+                EventType.MILESTONE_COMPLETED
+                if just_completed
+                else EventType.MILESTONE_UPDATED
+            ),
+            title="Milestone completed" if just_completed else "Milestone updated",
+            description=(
+                f"{user.username} completed milestone '{milestone.title}'."
+                if just_completed
+                else f"{user.username} updated milestone '{milestone.title}'."
+            ),
+            resource_type=EventResourceType.MILESTONE,
+            resource_id=milestone.id,
+            metadata={},
+        )
+
+        return MilestoneService._with_task_counts(milestone)
+
+    @staticmethod
+    @transaction.atomic
+    def delete_milestone(user, project_id, milestone_id):
+
+        project = MilestoneService._get_project_for_member(project_id, user)
+        MilestoneService._require_admin(project, user)
+
+        milestone = Milestone.objects.filter(
+            id=milestone_id,
+            project=project,
+        ).first()
+
+        if milestone is None:
+            raise NotFound("Milestone not found.")
+
+        if milestone.tasks.exists():
+            raise ValidationError(
+                "Unassign this milestone's tasks before deleting it."
+            )
+
+        EventLog.objects.create(
+            workspace=project.workspace,
+            project=project,
+            actor=user,
+            event_type=EventType.MILESTONE_DELETED,
+            title="Milestone deleted",
+            description=f"{user.username} deleted milestone '{milestone.title}'.",
+            resource_type=EventResourceType.MILESTONE,
+            resource_id=milestone.id,
+            metadata={},
+        )
+
+        milestone.delete()
 

@@ -1,7 +1,13 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from .serializers import RegisterSerializers, UserResponseSerializer, LoginSerializers
+from .serializers import (
+    RegisterSerializers,
+    UserResponseSerializer,
+    LoginSerializers,
+    ForgotPasswordSerializer,
+    ResetPasswordSerializer,
+)
 from .services import AuthService
 from rest_framework import status
 from django.utils import timezone
@@ -141,6 +147,50 @@ class LogoutAPIView(APIView):
         response.delete_cookie("refresh_token")
 
         return response
+
+
+class ForgotPasswordAPIView(APIView):
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        AuthService.request_password_reset(
+            serializer.validated_data["email"]
+        )
+
+        return Response(
+            {
+                "message": "If an account exists for that email, a "
+                "reset link has been sent."
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResetPasswordAPIView(APIView):
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        AuthService.reset_password(
+            token=serializer.validated_data["token"],
+            new_password=serializer.validated_data["password"],
+        )
+
+        return Response(
+            {"message": "Password reset successfully."},
+            status=status.HTTP_200_OK,
+        )
 
 
  

@@ -56,6 +56,35 @@ class NotificationService:
             "unread_count": 0,
         }
 
+    @staticmethod
+    def delete_notification(user, notification_id):
+        try:
+            notification = Notification.objects.get(
+                id=notification_id,
+                recipient=user,
+            )
+        except Notification.DoesNotExist:
+            raise NotFound("Notification not found.")
+
+        notification.delete()
+
+        return {
+            "unread_count": Notification.objects.filter(
+                recipient=user,
+                is_read=False,
+            ).count(),
+        }
+
+    @staticmethod
+    def clear_all(user):
+        Notification.objects.filter(
+            recipient=user,
+        ).delete()
+
+        return {
+            "unread_count": 0,
+        }
+
 
 
     @staticmethod
@@ -184,3 +213,22 @@ class NotificationService:
             target_type=None,
             target_id=None,
         )
+
+    @staticmethod
+    def message_mentioned(actor, recipients, workspace, conversation, message):
+        notifications = [
+            Notification(
+                actor=actor,
+                recipient=recipient,
+                workspace=workspace,
+                title="You were mentioned",
+                message=f"{actor.username} mentioned you in '{conversation.name}'.",
+                notification_type=NotificationType.MENTION,
+                target_type=NotificationTargetType.MESSAGE,
+                target_id=message.id,
+            )
+            for recipient in recipients
+            if recipient.id != actor.id
+        ]
+        if notifications:
+            Notification.objects.bulk_create(notifications)

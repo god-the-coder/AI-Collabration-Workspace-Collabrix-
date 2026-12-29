@@ -75,3 +75,7 @@ export const updateWorkspacePreferencesWS = (workspaceId, data) => {
 export const deleteWorkspaceWS = (workspaceId) => {
     return api.delete(`v1/workspaces/${workspaceId}/`);
 }
+
+export const workspaceActivityWS = (workspaceId, page = 1) => {
+    return api.get(`v1/workspaces/${workspaceId}/activity/`, { params: { page } });
+}

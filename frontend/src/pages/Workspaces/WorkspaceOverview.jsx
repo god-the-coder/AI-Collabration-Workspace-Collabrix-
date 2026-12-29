@@ -6,13 +6,12 @@ import {
   AlertCircle,
   Clock,
   Calendar,
-  FileText,
-  UserPlus,
-  MessageSquare,
   Sparkles,
 } from 'lucide-react';
 import { NavLink, useParams } from 'react-router-dom';
-import { overviewWS } from '../../api/workspace.api';
+import { overviewWS, workspaceActivityWS } from '../../api/workspace.api';
+import ActivityFeed from '../../components/common/ActivityFeed';
+import { extractApiError } from '../../utils/apiError';
 
 
 // import React, { useEffect, useState } from "react";
@@ -80,22 +79,6 @@ const MEMBER_COLORS = [
 //   },
 // ];
 
-const RECENT_ACTIVITY = [
-  { id: 1, type: 'created', text: 'Sarah created a new project: Mobile Application', time: '2 hours ago' },
-  { id: 2, type: 'completed', text: 'Arjun completed Authentication middleware review', time: '4 hours ago' },
-  { id: 3, type: 'updated', text: 'API Documentation was updated', time: '6 hours ago' },
-  { id: 4, type: 'joined', text: 'Jamie Thompson joined the workspace', time: '1 day ago' },
-  { id: 5, type: 'commented', text: 'Priya commented on Dashboard Redesign', time: '1 day ago' },
-];
-
-const ACTIVITY_CONFIG = {
-  created: { icon: FolderOpen, iconBg: 'bg-indigo-50  dark:bg-indigo-500/10', iconCl: 'text-indigo-500  dark:text-indigo-400' },
-  completed: { icon: CheckSquare, iconBg: 'bg-emerald-50 dark:bg-emerald-500/10', iconCl: 'text-emerald-500 dark:text-emerald-400' },
-  updated: { icon: FileText, iconBg: 'bg-violet-50  dark:bg-violet-500/10', iconCl: 'text-violet-500  dark:text-violet-400' },
-  joined: { icon: UserPlus, iconBg: 'bg-amber-50   dark:bg-amber-500/10', iconCl: 'text-amber-500   dark:text-amber-400' },
-  commented: { icon: MessageSquare, iconBg: 'bg-blue-50    dark:bg-blue-500/10', iconCl: 'text-blue-500    dark:text-blue-400' },
-};
-
 const AI_INSIGHTS = [
   'Authentication API requires review before Friday\u2019s deadline.',
   'Two tasks are currently overdue and need attention.',
@@ -108,6 +91,10 @@ const AI_INSIGHTS = [
 export default function WorkspaceOverview() {
   const [summary, setSummary] = useState([]);
   const [projects, setProjects] = useState([]);
+
+  const [activityEvents, setActivityEvents] = useState([]);
+  const [isActivityLoading, setIsActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState(null);
 
   const { workspaceId } = useParams();
 
@@ -127,12 +114,44 @@ export default function WorkspaceOverview() {
     fetchOverview();
   }, [workspaceId]);
 
+  useEffect(() => {
+    if (!workspaceId) return;
+
+    let cancelled = false;
+
+    const fetchActivity = async () => {
+      try {
+        setIsActivityLoading(true);
+        setActivityError(null);
+
+        const resp = await workspaceActivityWS(workspaceId);
+        if (!cancelled) setActivityEvents(resp.data?.results ?? []);
+      } catch (error) {
+        if (!cancelled) {
+          setActivityError(extractApiError(error, 'Failed to load recent activity.'));
+        }
+      } finally {
+        if (!cancelled) setIsActivityLoading(false);
+      }
+    };
+
+    fetchActivity();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
+
 
   return (
     <div className="flex flex-col gap-8">
       <WorkspacePulse summary={summary} />
       <ActiveProjects projects={projects} />
-      <RecentActivitySection />
+      <RecentActivitySection
+        events={activityEvents}
+        isLoading={isActivityLoading}
+        error={activityError}
+      />
       <AISummary />
     </div>
   );
@@ -307,41 +326,19 @@ function ProjectCard({ project }) {
 
 // ─── RECENT ACTIVITY ─────────────────────────────────────────────────────────
 
-function RecentActivitySection() {
+function RecentActivitySection({ events, isLoading, error }) {
   return (
     <section>
       <h2 className="mb-4 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
         Recent Activity
       </h2>
 
-      <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
-
-        {RECENT_ACTIVITY.map((activity, idx) => {
-          const cfg = ACTIVITY_CONFIG[activity.type] || ACTIVITY_CONFIG.updated;
-          return (
-            <div
-              key={activity.id}
-              className={`flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] ${idx < RECENT_ACTIVITY.length - 1
-                ? 'border-b border-zinc-100 dark:border-white/[0.04]'
-                : ''
-                }`}
-            >
-              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${cfg.iconBg} ${cfg.iconCl}`}>
-                <cfg.icon size={15} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] text-zinc-700 dark:text-zinc-300">
-                  {activity.text}
-                </p>
-              </div>
-              <span className="shrink-0 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                {activity.time}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      <ActivityFeed
+        events={events}
+        isLoading={isLoading}
+        error={error}
+        emptyText="No recent activity in this workspace yet."
+      />
     </section>
   );
 }

@@ -54,39 +54,6 @@ const ACTIVE_PROJECTS = [
   },
 ];
 
-const RECENT_ACTIVITY = [
-  {
-    id: "a1",
-    type: "completed",
-    description: "Completed Authentication API",
-    time: "2 hours ago",
-  },
-  {
-    id: "a2",
-    type: "comment",
-    description: "Commented on API Review",
-    time: "Yesterday",
-  },
-  {
-    id: "a3",
-    type: "created",
-    description: "Created Sprint Planning Document",
-    time: "2 days ago",
-  },
-  {
-    id: "a4",
-    type: "updated",
-    description: "Updated Deployment Checklist",
-    time: "3 days ago",
-  },
-  {
-    id: "a5",
-    type: "completed",
-    description: "Completed Database Schema Migration",
-    time: "4 days ago",
-  },
-];
-
 // ─── CONFIG ────────────────────────────────────────────────────────────────
 
 // const STATUS_CONFIG = {
@@ -184,8 +151,10 @@ const ACTIVITY_CONFIG = {
 };
 
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────
+import { useNavigate } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
 import { env } from "../../config";
+import { timeAgo } from "../../utils/formatDate";
 
 export default function Profile() {
 
@@ -256,7 +225,7 @@ export default function Profile() {
 
         {/* Right column */}
         <div className="flex flex-col gap-6 lg:col-span-2">
-          <RecentActivitySection />
+          <RecentActivitySection events={profileData?.recent_activity} />
           {/* <ContactSection /> */}
         </div>
       </div>
@@ -379,46 +348,60 @@ function AboutSection() {
 // ─── WORKSPACES SECTION ────────────────────────────────────────────────────
 
 function WorkspacesSection({workspaces}) {
+  const navigate = useNavigate();
+  const displayed = (workspaces || []).slice(0, 4);
+
   return (
     <section>
-      <h2 className="mb-4 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
-        Workspaces
-      </h2>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+          Workspaces
+        </h2>
+        <button
+          type="button"
+          onClick={() => navigate('/workspaces')}
+          className="text-[13px] font-medium text-indigo-600 transition-colors hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
+        >
+          View All →
+        </button>
+      </div>
 
-      {workspaces.length === 0 ? (
+      {!workspaces || workspaces.length === 0 ? (
         <EmptyState
           icon={<LayersIcon />}
           title="No Workspaces"
           description="You are not a member of any workspace yet."
         />
       ) : (
-        <div className="flex flex-col gap-3">
-          {workspaces.map((ws) => (
-            <div
-              key={ws.id}
-              className="group relative cursor-pointer overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 px-5 py-4 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300/80 hover:shadow-[0_8px_30px_-12px_rgba(24,24,27,0.12)] dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-white/[0.1] dark:hover:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)]"
-            >
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10 dark:text-indigo-400">
-                    <LayersSmallIcon />
+          <div className="flex flex-col divide-y divide-zinc-100 dark:divide-white/[0.04]">
+            {displayed.map((ws) => (
+              <div
+                key={ws.id}
+                onClick={() => navigate(`/workspaces/${ws.id}`)}
+                className="group relative cursor-pointer px-5 py-3.5 transition-all duration-200 hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10 dark:text-indigo-400">
+                      <LayersSmallIcon />
+                    </div>
+                    <span className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
+                      {ws.name}
+                    </span>
                   </div>
-                  <span className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
-                    {ws.name}
+
+                  <span
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${ROLE_STYLE[ws.role] || ROLE_STYLE.Member}`}
+                  >
+                    {ws.role}
                   </span>
                 </div>
-
-                <span
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${ROLE_STYLE[ws.role] || ROLE_STYLE.Member
-                    }`}
-                >
-                  {ws.role}
-                </span>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </section>
@@ -428,21 +411,24 @@ function WorkspacesSection({workspaces}) {
 // ─── ACTIVE PROJECTS SECTION ───────────────────────────────────────────────
 
 function ActiveProjectsSection({projects}) {
+  const navigate = useNavigate();
+
   return (
     <section>
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
           Active Projects
         </h2>
-        <a
-          href="#"
+        <button
+          type="button"
+          onClick={() => navigate('/projects')}
           className="text-[13px] font-medium text-indigo-600 transition-colors hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
         >
           View All →
-        </a>
+        </button>
       </div>
 
-      {ACTIVE_PROJECTS.length === 0 ? (
+      {!projects || projects.length === 0 ? (
         <EmptyState
           icon={<FolderIcon />}
           title="No Projects"
@@ -457,6 +443,7 @@ function ActiveProjectsSection({projects}) {
             return (
               <div
                 key={project?.id}
+                onClick={() => navigate(`/projects/${project?.id}`)}
                 className="group relative cursor-pointer overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 p-5 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300/80 hover:shadow-[0_8px_30px_-12px_rgba(24,24,27,0.12)] dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-white/[0.1] dark:hover:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)]"
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
@@ -467,9 +454,11 @@ function ActiveProjectsSection({projects}) {
                     <h3 className="truncate text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
                       {project?.name}
                     </h3>
-                    <p className="mt-0.5 text-[12px] text-zinc-400 dark:text-zinc-500">
-                      {/* {project.workspace} */}
-                    </p>
+                    {project?.workspace?.name && (
+                      <p className="mt-0.5 text-[12px] text-zinc-400 dark:text-zinc-500">
+                        {project.workspace.name}
+                      </p>
+                    )}
                   </div>
                   <span
                     className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${status.bg} ${status.text}`}
@@ -485,13 +474,13 @@ function ActiveProjectsSection({projects}) {
                       Progress
                     </span>
                     <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                      {project?.progress}%
+                      {project?.progress ?? 0}%
                     </span>
                   </div>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-white/[0.06]">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500"
-                      style={{ width: `${project.progress}%` }}
+                      style={{ width: `${project?.progress ?? 0}%` }}
                     />
                   </div>
                 </div>
@@ -506,14 +495,30 @@ function ActiveProjectsSection({projects}) {
 
 // ─── RECENT ACTIVITY SECTION ───────────────────────────────────────────────
 
-function RecentActivitySection() {
+function eventActivityBucket(eventType) {
+  if (!eventType) return "updated";
+  if (eventType.includes("COMPLETED") || eventType.includes("ACCEPTED")) return "completed";
+  if (eventType.includes("CREATED")) return "created";
+  if (eventType.includes("COMMENT")) return "comment";
+  return "updated";
+}
+
+function RecentActivitySection({ events = [], isLoading, error }) {
   return (
     <section>
       <h2 className="mb-4 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
         Recent Activity
       </h2>
 
-      {RECENT_ACTIVITY.length === 0 ? (
+      {isLoading ? (
+        <div className="rounded-2xl border border-zinc-200/70 bg-white/70 px-4 py-6 text-center text-[13px] text-zinc-400 dark:border-white/[0.06] dark:bg-white/[0.025] dark:text-zinc-500">
+          Loading activity...
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-zinc-200/70 bg-white/70 px-4 py-6 text-center text-[13px] text-red-500 dark:border-white/[0.06] dark:bg-white/[0.025]">
+          {error}
+        </div>
+      ) : events.length === 0 ? (
         <EmptyState
           icon={<ClockIcon />}
           title="No Recent Activity"
@@ -528,8 +533,8 @@ function RecentActivitySection() {
             {/* Vertical line */}
             <div className="absolute bottom-0 left-[31px] top-0 w-px bg-zinc-100 dark:bg-white/[0.05]" />
 
-            {RECENT_ACTIVITY.map((item) => {
-              const cfg = ACTIVITY_CONFIG[item.type] || ACTIVITY_CONFIG.updated;
+            {events.map((item) => {
+              const cfg = ACTIVITY_CONFIG[eventActivityBucket(item.event_type)] || ACTIVITY_CONFIG.updated;
 
               return (
                 <div
@@ -546,10 +551,10 @@ function RecentActivitySection() {
                   {/* Content */}
                   <div className="min-w-0 flex-1 pt-0.5">
                     <p className="text-[13px] leading-snug text-zinc-700 dark:text-zinc-300">
-                      {item.description}
+                      {item.description || item.title}
                     </p>
                     <p className="mt-0.5 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                      {item.time}
+                      {timeAgo(item.created_at)}
                     </p>
                   </div>
                 </div>

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useOutletContext } from 'react-router-dom';
 
 import CreateTaskModal from '../Tasks/CreateTaskModal';
-import { projectTasks } from '../../api/project.api';
+import { projectTasks, getProjectMilestones } from '../../api/project.api';
 
 
 
@@ -125,6 +125,7 @@ export default function ProjectTasks() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const [milestones, setMilestones] = useState([]);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
 
   const fetchTasks = useCallback(async () => {
@@ -152,6 +153,24 @@ export default function ProjectTasks() {
     fetchTasks();
   }, [fetchTasks]);
 
+  useEffect(() => {
+    if (!projectId) return;
+
+    let cancelled = false;
+
+    getProjectMilestones(projectId)
+      .then((res) => {
+        if (!cancelled) setMilestones(res.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setMilestones([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
   const handleTaskCreated = async () => {
     setIsCreateTaskOpen(false);
 
@@ -176,6 +195,7 @@ export default function ProjectTasks() {
           <CreateTaskModal
             workspaceId={workspaceId}
             projectId={projectId}
+            milestones={milestones}
             onClose={() => setIsCreateTaskOpen(false)}
             onTaskCreated={handleTaskCreated}
           />
@@ -215,6 +235,7 @@ export default function ProjectTasks() {
           <CreateTaskModal
             workspaceId={workspaceId}
             projectId={projectId}
+            milestones={milestones}
             onClose={() => setIsCreateTaskOpen(false)}
             onTaskCreated={handleTaskCreated}
           />
@@ -250,6 +271,7 @@ export default function ProjectTasks() {
         <CreateTaskModal
           workspaceId={workspaceId}
           projectId={projectId}
+          milestones={milestones}
           onClose={() => setIsCreateTaskOpen(false)}
           onTaskCreated={handleTaskCreated}
         />

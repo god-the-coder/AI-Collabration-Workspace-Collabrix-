@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useParams } from 'react-router-dom';
 import CreateTaskModal from '../../pages/Tasks/CreateTaskModal';
 import AddProjectMembersModal from '../../pages/Projects/AddProjectMembersModal';
-import { detailedProject, updateProjectLogo } from '../../api/project.api';
+import { detailedProject, updateProjectLogo, setProjectArchived } from '../../api/project.api';
 import Avatar from '../common/Avatar';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { extractApiError } from '../../utils/apiError';
 
 // const PROJECT = {
 //   name: 'API Gateway Migration',
@@ -37,7 +39,6 @@ const PROJECT_TABS = [
   { id: 'chat', label: 'Chat', path: "chats" },
 ];
 
-const OVERFLOW_MENU_ITEMS = ['Edit Project', 'Archive Project', 'Project Settings'];
 
 // ─── MAIN LAYOUT ────────────────────────────────────────────────────────────
 
@@ -120,6 +121,10 @@ function ProjectHeader({project, setProject}) {
   const fileInputRef = useRef(null);
   // const [showMemberModal, setShowMemberModal] = useState(false);
 
+  const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState(null);
+
   const handleLogoSelect = async (file) => {
     if (!file) return;
 
@@ -135,7 +140,62 @@ function ProjectHeader({project, setProject}) {
     }
   };
 
+  const handleArchiveConfirm = async () => {
+    setIsArchiving(true);
+    setArchiveError(null);
+    try {
+      const resp = await setProjectArchived(project.id, true);
+      setProject(resp.data);
+      setShowArchiveConfirm(false);
+    } catch (error) {
+      setArchiveError(extractApiError(error, 'Failed to archive project.'));
+    } finally {
+      setIsArchiving(false);
+    }
+  };
+
+  const handleUnarchive = async () => {
+    setIsArchiving(true);
+    try {
+      const resp = await setProjectArchived(project.id, false);
+      setProject(resp.data);
+    } catch (error) {
+      console.error('Failed to unarchive project:', error);
+    } finally {
+      setIsArchiving(false);
+    }
+  };
+
   return (
+    <div className="flex flex-col gap-5">
+      {project.is_archived && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/70 bg-amber-50 px-4 py-3 text-[13px] text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <span>This project is archived. It's hidden from the projects list and read-only actions may be limited.</span>
+          <button
+            type="button"
+            onClick={handleUnarchive}
+            disabled={isArchiving}
+            className="shrink-0 rounded-lg border border-amber-300/70 bg-white/60 px-3 py-1.5 text-[12.5px] font-medium text-amber-800 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-500/30 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-500/10"
+          >
+            {isArchiving ? 'Unarchiving…' : 'Unarchive'}
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={showArchiveConfirm}
+        title="Archive this project?"
+        message={archiveError || `"${project.name}" will be hidden from your projects list. You can unarchive it any time from this page.`}
+        confirmLabel="Archive"
+        variant="warning"
+        isLoading={isArchiving}
+        onConfirm={handleArchiveConfirm}
+        onCancel={() => {
+          setShowArchiveConfirm(false);
+          setArchiveError(null);
+        }}
+      />
+
     <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
       {/* Identity */}
       <div className="flex items-start gap-4">
@@ -226,7 +286,10 @@ function ProjectHeader({project, setProject}) {
           Open Chat
         </button> */}
 
-        <OverflowMenu />
+        <OverflowMenu
+          isArchived={project.is_archived}
+          onArchiveClick={() => setShowArchiveConfirm(true)}
+        />
       </div>
 
       {/* {showModal && (
@@ -236,16 +299,23 @@ function ProjectHeader({project, setProject}) {
 
 
     </div>
+    </div>
   );
 }
 
 // ─── OVERFLOW MENU (⋮) ──────────────────────────────────────────────────────
-// Minimal open/close interaction only — mirrors the ProfileMenu / OverflowMenu
-// convention already used elsewhere in the app. No business logic wired up.
+// "Edit Project" / "Project Settings" are placeholders — no handler wired yet.
+// "Archive Project" / "Unarchive Project" are wired to the archive API.
 
-function OverflowMenu() {
+function OverflowMenu({ isArchived, onArchiveClick }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
+
+  const menuItems = [
+    { label: 'Edit Project' },
+    ...(isArchived ? [] : [{ label: 'Archive Project', onClick: onArchiveClick }]),
+    { label: 'Project Settings' },
+  ];
 
   useEffect(() => {
     function handlePointerDown(e) {
@@ -291,14 +361,18 @@ function OverflowMenu() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.06] to-transparent dark:via-white/[0.1]" />
 
         <div className="py-1.5">
-          {OVERFLOW_MENU_ITEMS.map((label) => (
+          {menuItems.map((item) => (
             <button
-              key={label}
+              key={item.label}
               type="button"
               role="menuitem"
+              onClick={() => {
+                setIsOpen(false);
+                item.onClick?.();
+              }}
               className="flex w-full items-center px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50/80 dark:text-zinc-300 dark:hover:bg-white/[0.04]"
             >
-              {label}
+              {item.label}
             </button>
           ))}
         </div>

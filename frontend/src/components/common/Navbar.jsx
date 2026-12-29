@@ -9,6 +9,7 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  clearAllNotifications,
 } from "../../api/notification.api";
 import { mapNotification } from "../../utils/notifications";
 
@@ -357,6 +358,17 @@ function NotificationMenu() {
     }
   }
 
+  async function clearAll() {
+    const previous = items;
+    setItems([]);
+    try {
+      await clearAllNotifications();
+    } catch (err) {
+      console.error("Failed to clear notifications", err);
+      setItems(previous);
+    }
+  }
+
   return (
     <div ref={containerRef} className="relative">
       {/* Trigger */}
@@ -509,14 +521,23 @@ function NotificationMenu() {
         <div className="h-px bg-zinc-100 dark:bg-white/[0.05]" />
 
         {/* Footer */}
-        <div className="px-4 py-3">
+        <div className="flex items-center gap-2 px-4 py-3">
           <Link
             to="/notifications"
             onClick={() => setIsOpen(false)}
-            className="block w-full rounded-xl border border-zinc-200/70 py-2 text-center text-[12.5px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 dark:border-white/[0.06] dark:text-zinc-400 dark:hover:border-white/[0.1] dark:hover:bg-white/[0.03] dark:hover:text-zinc-200"
+            className="flex-1 rounded-xl border border-zinc-200/70 py-2 text-center text-[12.5px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 dark:border-white/[0.06] dark:text-zinc-400 dark:hover:border-white/[0.1] dark:hover:bg-white/[0.03] dark:hover:text-zinc-200"
           >
             View all notifications
           </Link>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="shrink-0 rounded-xl border border-zinc-200/70 px-3 py-2 text-[12.5px] font-medium text-zinc-500 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.06] dark:text-zinc-400 dark:hover:border-red-500/30 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+            >
+              Clear all
+            </button>
+          )}
         </div>
       </div>
     </div>

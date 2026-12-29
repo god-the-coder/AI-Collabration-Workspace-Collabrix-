@@ -13,6 +13,7 @@ import { createWS } from '../../api/workspace.api';
 import useWorkSpaceStore from '../../store/wsStore';
 import { create } from 'axios';
 import Avatar from '../../components/common/Avatar';
+import SearchInput from '../../components/common/SearchInput';
 
 const Workspaces = () => {
 
@@ -148,6 +149,16 @@ const Workspaces = () => {
   ];
 
   const [hoveredCard, setHoveredCard] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredWorkspaces = workspaces.filter((workspace) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      workspace.name?.toLowerCase().includes(q) ||
+      workspace.description?.toLowerCase().includes(q)
+    );
+  });
 
   // Role badge styling
   const getRoleBadgeStyle = (role) => {
@@ -362,16 +373,34 @@ const Workspaces = () => {
         ))}
       </div>
 
-      {/* Workspaces grid */}
-      <div className="grid grid-cols-1 gap-4 pb-8 sm:grid-cols-2 lg:grid-cols-3">
-        {workspaces.map((workspace) => (
-          <WorkspaceCard
-            key={workspace.id}
-            workspace={workspace}
-            isHovered={hoveredCard === workspace.id}
-          />
-        ))}
+      {/* Search */}
+      <div className="mb-4">
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search workspaces..."
+          className="sm:w-72"
+        />
       </div>
+
+      {/* Workspaces grid */}
+      {filteredWorkspaces.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200/70 bg-white/70 py-16 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+          <p className="text-[13px] font-medium text-zinc-400 dark:text-zinc-500">
+            {searchQuery ? 'No workspaces match your search.' : 'No workspaces yet.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 pb-8 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredWorkspaces.map((workspace) => (
+            <WorkspaceCard
+              key={workspace.id}
+              workspace={workspace}
+              isHovered={hoveredCard === workspace.id}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 };

@@ -2,6 +2,7 @@ from django.db import models
 from django.db.models import CASCADE, SET_NULL
 from apps.accounts.models import UserModel
 from apps.workspaces.models import Workspace
+from apps.projects.models import Project
 from common.utils.models import UUIDModel
 
 
@@ -20,6 +21,12 @@ class EventType(models.TextChoices):
     TASK_ASSIGNED = "TASK_ASSIGNED", "Task Assigned"
     TASK_COMPLETED = "TASK_COMPLETED", "Task Completed"
     TASK_STATUS_CHANGED = "TASK_STATUS_CHANGED", "Task Status Changed"
+    TASK_DELETED = "TASK_DELETED", "Task Deleted"
+
+    MILESTONE_CREATED = "MILESTONE_CREATED", "Milestone Created"
+    MILESTONE_UPDATED = "MILESTONE_UPDATED", "Milestone Updated"
+    MILESTONE_COMPLETED = "MILESTONE_COMPLETED", "Milestone Completed"
+    MILESTONE_DELETED = "MILESTONE_DELETED", "Milestone Deleted"
 
     COMMENT_ADDED = "COMMENT_ADDED", "Comment Added"
 
@@ -33,6 +40,7 @@ class EventResourceType(models.TextChoices):
     WORKSPACE = "WORKSPACE", "Workspace"
     PROJECT = "PROJECT", "Project"
     TASK = "TASK", "Task"
+    MILESTONE = "MILESTONE", "Milestone"
     COMMENT = "COMMENT", "Comment"
     FILE = "FILE", "File"
     INVITATION = "INVITATION", "Invitation"
@@ -48,6 +56,14 @@ class EventLog(UUIDModel):
     actor = models.ForeignKey(
         UserModel,
         on_delete=SET_NULL,
+        related_name="event_logs",
+        null=True,
+        blank=True,
+    )
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=CASCADE,
         related_name="event_logs",
         null=True,
         blank=True,
@@ -83,6 +99,7 @@ class EventLog(UUIDModel):
     class Meta:
         indexes = [
             models.Index(fields=["workspace"]),
+            models.Index(fields=["project"]),
             models.Index(fields=["actor"]),
             models.Index(fields=["event_type"]),
             models.Index(fields=["resource_type", "resource_id"]),

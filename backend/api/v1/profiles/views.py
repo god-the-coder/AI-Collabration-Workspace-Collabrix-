@@ -3,6 +3,7 @@ from .services import ProfilePageService
 from rest_framework.response import Response
 from .serializers import ProfileSerializer, ProfileAboutSerializer, ProfileContactSerializer, ProfileWorkspaceSerializer, ProfileProjectsSerializer
 from rest_framework.permissions import IsAuthenticated
+from api.v1.activity.serializers import EventLogSerializer
 
 
 class ProfilePageAPIView(APIView):
@@ -21,7 +22,8 @@ class ProfilePageAPIView(APIView):
          "about": ProfileAboutSerializer(result["about"]).data,
          "contact": ProfileContactSerializer(result["contact"]).data,
          "workspaces": ProfileWorkspaceSerializer(result["workspaces"], many=True).data,
-         "active_projects": ProfileProjectsSerializer(result["active_projects"], many=True).data
+         "active_projects": ProfileProjectsSerializer(result["active_projects"], many=True).data,
+         "recent_activity": EventLogSerializer(result["recent_activity"], many=True).data
       })
      
      except Exception as e:

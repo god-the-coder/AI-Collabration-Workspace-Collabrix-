@@ -13,6 +13,7 @@ import {
 import InviteWorkspaceMemberModal from '../../pages/Workspaces/InviteWorkspaceMemberModal';
 import { localWS, leaveWorkspaceWS } from '../../api/workspace.api';
 import Avatar from '../common/Avatar';
+import ConfirmDialog from '../ui/ConfirmDialog';
 
 
 
@@ -167,18 +168,15 @@ function WorkspaceHeader({workspace}) {
 function OverflowMenu({ workspaceId }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const containerRef = useRef(null);
   const navigate = useNavigate();
 
   const handleLeave = async () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to leave this workspace? You will lose access to its projects, tasks, and files.'
-    );
-    if (!confirmed) return;
-
     setIsLeaving(true);
     try {
       await leaveWorkspaceWS(workspaceId);
+      setShowLeaveConfirm(false);
       setIsOpen(false);
       navigate('/workspaces');
     } catch (error) {
@@ -186,7 +184,9 @@ function OverflowMenu({ workspaceId }) {
         error?.response?.data?.message ||
         error?.response?.data?.errors ||
         'Failed to leave workspace. Please try again.';
-      window.alert(typeof message === 'string' ? message : 'Failed to leave workspace. Please try again.');
+      setShowLeaveConfirm(false);
+      // surface error inline if needed
+      console.error(typeof message === 'string' ? message : 'Failed to leave workspace.');
     } finally {
       setIsLeaving(false);
     }
@@ -210,7 +210,8 @@ function OverflowMenu({ workspaceId }) {
   }, []);
 
   return (
-    <div ref={containerRef} className="relative">
+    <>
+      <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setIsOpen((p) => !p)}
@@ -258,7 +259,7 @@ function OverflowMenu({ workspaceId }) {
             type="button"
             role="menuitem"
             disabled={isLeaving}
-            onClick={handleLeave}
+            onClick={() => { setIsOpen(false); setShowLeaveConfirm(true); }}
             className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] font-medium text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -269,6 +270,19 @@ function OverflowMenu({ workspaceId }) {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      open={showLeaveConfirm}
+      title="Leave Workspace?"
+      message="You will lose access to all projects, tasks, files, and conversations in this workspace."
+      confirmLabel="Leave Workspace"
+      cancelLabel="Stay"
+      variant="warning"
+      isLoading={isLeaving}
+      onConfirm={handleLeave}
+      onCancel={() => setShowLeaveConfirm(false)}
+    />
+    </>
   );
 }
 

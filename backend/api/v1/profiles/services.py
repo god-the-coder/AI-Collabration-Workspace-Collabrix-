@@ -3,6 +3,7 @@ from apps.workspaces.models import WorkspaceMember, Workspace
 from apps.projects.models import ProjectMember, Project, ProjectStatus
 from apps.tasks.models import Task, TaskStatus
 from django.db.models import Subquery, OuterRef
+from api.v1.activity.services import ActivityService
 
 
 
@@ -16,7 +17,7 @@ class ProfilePageService:
             "about": ProfilePageService.get_profile(user),
             "workspaces": ProfilePageService.get_profile_workspaces_queryset(user),
             "active_projects": ProfilePageService.get_profile_active_projects_queryset(user),
-            # "recent_activity": ProfilePageService.get_recent_activity_queryset(user),
+            "recent_activity": ProfilePageService.get_recent_activity_queryset(user),
             "contact": ProfilePageService.get_profile(user)
         }
 
@@ -118,7 +119,7 @@ class ProfilePageService:
 
     @staticmethod
     def get_recent_activity_queryset(user):
-        pass
+        return ActivityService.get_my_activity(user)[:10]
 
 
         

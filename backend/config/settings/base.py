@@ -16,6 +16,9 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS').split(',')
 
 # INSTALLED APPS
 INSTALLED_APPS = [
+    # ASGI server (must precede django.contrib.staticfiles for runserver)
+    'daphne',
+
     # Django apps
     'django.contrib.admin',
     'django.contrib.auth',
@@ -25,6 +28,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     # Third-party apps
+    'channels',
     'rest_framework',
     'corsheaders',
     'drf_spectacular',
@@ -86,6 +90,30 @@ TEMPLATES = [
 
 
 WSGI_APPLICATION = 'config.wsgi.application'
+ASGI_APPLICATION = 'config.asgi.application'
+
+REDIS_URL = config('REDIS_URL', default='')
+USE_IN_MEMORY_CHANNEL_LAYER = config(
+    'USE_IN_MEMORY_CHANNEL_LAYER',
+    default=False,
+    cast=bool,
+)
+
+if REDIS_URL and not USE_IN_MEMORY_CHANNEL_LAYER:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                'hosts': [REDIS_URL],
+            },
+        },
+    }
+else:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        },
+    }
 
 
 # DATABASE

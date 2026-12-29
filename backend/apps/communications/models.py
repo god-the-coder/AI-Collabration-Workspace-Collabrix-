@@ -49,6 +49,32 @@ class Conversation(UUIDModel, TimeStampedModel):
 
     name = models.CharField(max_length=32)
 
+    class Meta:
+        constraints = [
+            # A workspace has one durable, shared general conversation.
+            models.UniqueConstraint(
+                fields=["workspace"],
+                condition=models.Q(conversation_type=ConversationType.GENERAL),
+                name="unique_general_conversation_per_workspace",
+            ),
+            # Project conversations must be attached to a project; general
+            # conversations deliberately remain workspace-scoped.
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(conversation_type=ConversationType.PROJECT)
+                    | models.Q(project__isnull=False)
+                )
+                & (
+                    ~models.Q(conversation_type=ConversationType.GENERAL)
+                    | models.Q(project__isnull=True)
+                ),
+                name="valid_workspace_or_project_conversation_scope",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["workspace", "conversation_type"]),
+        ]
+
     
     def __str__(self):
         return f"conversation: {self.name}"
@@ -98,6 +124,13 @@ class Message(UUIDModel, TimeStampedModel):
         blank=True,
         null=True
     )
+
+    class Meta:
+        indexes = [
+            # The message history endpoint will page newest messages by
+            # conversation, so make that query its primary access path.
+            models.Index(fields=["conversation", "-created_at"]),
+        ]
 
 
     def __str__(self):

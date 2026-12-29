@@ -16,6 +16,7 @@ from django.core.mail import send_mail
 from django.conf import settings
 import uuid
 from api.v1.notifications.services import NotificationService
+from api.v1.communications.lifecycle import ConversationLifecycleService
 from django.db.models import Count, Prefetch, Q, Subquery, OuterRef
 
 
@@ -336,12 +337,28 @@ class WorkspaceService:
         role=WorkspaceRole.OWNER,
       )
 
+      ConversationLifecycleService.ensure_workspace_conversation(
+        workspace=workspace,
+        owner=user,
+      )
+
       WorkspaceSetting.objects.create(
         workspace=workspace,
         allow_member_invites=False,
         default_member_role=WorkspaceRole.MEMBER,
         ai_enabled=True,
         ai_file_access_enabled=True,
+      )
+
+      EventLog.objects.create(
+        workspace=workspace,
+        actor=user,
+        event_type=EventType.WORKSPACE_CREATED,
+        title="Workspace created",
+        description=f"{user.username} created workspace '{workspace.name}'.",
+        resource_type=EventResourceType.WORKSPACE,
+        resource_id=workspace.id,
+        metadata={},
       )
 
       return workspace
@@ -464,6 +481,10 @@ class WorkspaceService:
                 "Workspace owner cannot leave the workspace"
             )
 
+        ConversationLifecycleService.remove_workspace_member(
+            workspace=workspace,
+            user=user,
+        )
         membership.delete()
 
         # Notification (no-op: workspace_member_removed skips
@@ -2058,6 +2079,11 @@ class InvitationService:
             role=invitation.role,
         )
 
+        ConversationLifecycleService.add_workspace_member(
+            workspace=invitation.workspace,
+            user=user,
+        )
+
         invitation.status = (
             InvitationStatus.ACCEPTED
         )
@@ -2175,6 +2201,10 @@ class InvitationService:
 
         target_user = target_member.user
 
+        ConversationLifecycleService.remove_workspace_member(
+            workspace=workspace,
+            user=target_user,
+        )
         target_member.delete()
 
         NotificationService.workspace_member_removed(

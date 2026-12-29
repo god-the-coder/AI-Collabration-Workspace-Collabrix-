@@ -7,7 +7,7 @@ from apps.accounts.models import UserModel
 from apps.workspaces.models import WorkspaceMember, WorkspaceRole, Workspace
 from apps.projects.models import ProjectMember, Project, Milestone
 from api.v1.notifications.services import NotificationService
-from apps.audit.models import EventLog
+from apps.audit.models import EventLog, EventType, EventResourceType
 
 from datetime import timedelta
 
@@ -605,6 +605,20 @@ class TaskService:
             due_date=validated_data.get("due_date"),
         )
 
+        EventLog.objects.create(
+            workspace=workspace,
+            project=project,
+            actor=user,
+            event_type=EventType.TASK_CREATED,
+            title="Task created",
+            description=f"{user.username} created task '{task.title}'",
+            resource_type=EventResourceType.TASK,
+            resource_id=task.id,
+            metadata={
+                "project_id": str(project.id) if project else None,
+            },
+        )
+
         return task
 
 
@@ -674,7 +688,7 @@ class TaskActionService:
         # cannot both pass the status check.
         task = (
             Task.objects
-            .select_for_update()
+            .select_for_update(of=("self",))
             .select_related(
                 "workspace",
                 "project",
@@ -752,28 +766,26 @@ class TaskActionService:
         # Activity / Audit log
         # ---------------------------------------------------------
 
-        try:
-            EventLog.objects.create(
-                event_type="TASK_COMPLETED",
-                title="Task completed",
-                description=(
-                    f"{user.username} completed task "
-                    f"'{task.title}'"
+        EventLog.objects.create(
+            workspace=task.workspace,
+            project=task.project,
+            actor=user,
+            event_type=EventType.TASK_COMPLETED,
+            title="Task completed",
+            description=(
+                f"{user.username} completed task "
+                f"'{task.title}'"
+            ),
+            resource_type=EventResourceType.TASK,
+            resource_id=task.id,
+            metadata={
+                "project_id": (
+                    str(task.project.id)
+                    if task.project
+                    else None
                 ),
-                resource_type="TASK",
-                resource_id=task.id,
-                metadata={
-                    "workspace_id": str(task.workspace.id),
-                    "project_id": (
-                        str(task.project.id)
-                        if task.project
-                        else None
-                    ),
-                },
-                actor=user,
-            )
-        except Exception:
-            pass
+            },
+        )
 
         return task
 
@@ -783,9 +795,10 @@ class TaskActionService:
 
         task = (
             Task.objects
-            .select_for_update()
+            .select_for_update(of=("self",))
             .select_related(
                 "workspace",
+                "project",
                 "created_by",
             )
             .filter(id=task_id)
@@ -818,6 +831,7 @@ class TaskActionService:
         # Store required information before deletion.
         task_title = task.title
         task_workspace = task.workspace
+        task_project = task.project
         task_id = task.id
 
 
@@ -832,23 +846,26 @@ class TaskActionService:
         except Exception:
             pass
 
-        try:
-            EventLog.objects.create(
-                event_type="TASK_DELETED",
-                title="Task deleted",
-                description=(
-                    f"{user.username} deleted task "
-                    f"'{task_title}'"
+        EventLog.objects.create(
+            workspace=task_workspace,
+            project=task_project,
+            actor=user,
+            event_type=EventType.TASK_DELETED,
+            title="Task deleted",
+            description=(
+                f"{user.username} deleted task "
+                f"'{task_title}'"
+            ),
+            resource_type=EventResourceType.TASK,
+            resource_id=task_id,
+            metadata={
+                "project_id": (
+                    str(task_project.id)
+                    if task_project
+                    else None
                 ),
-                resource_type="TASK",
-                resource_id=task_id,
-                metadata={
-                    "workspace_id": str(task_workspace.id),
-                },
-                actor=user,
-            )
-        except Exception:
-            pass
+            },
+        )
 
         return {
             "detail": "Task deleted successfully"

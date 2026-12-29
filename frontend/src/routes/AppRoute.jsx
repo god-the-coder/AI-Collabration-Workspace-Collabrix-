@@ -11,6 +11,8 @@ import Landing from "../pages/Landing/Landing";
 // auth
 import Login from "../pages/Auth/Login";
 import Register from "../pages/Auth/Register";
+import ForgotPassword from "../pages/Auth/ForgotPassword";
+import ResetPassword from "../pages/Auth/ResetPassword";
 
 // dashboard
 import Dashboard from "../pages/Dashboard/Dashboard";
@@ -88,6 +90,16 @@ function AppRoutes() {
             <Route
                 path="/invitations/:token/accept"
                 element={<AcceptInvitation />}
+            />
+
+            <Route
+                path="/forgot-password"
+                element={<ForgotPassword />}
+            />
+
+            <Route
+                path="/reset-password/:token"
+                element={<ResetPassword />}
             />
 
             {/* Protected Application */}

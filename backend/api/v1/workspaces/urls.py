@@ -1,5 +1,8 @@
 from django.urls import path
 
+from api.v1.activity.views import WorkspaceActivityAPIView
+from api.v1.files.views import WorkspaceFilesAPIView
+
 from .views import (
     WorkspaceDetailMembersAPIView,
     WorkspaceDetailProjectsAPIView,
@@ -107,5 +110,17 @@ urlpatterns = [
         "<uuid:workspace_id>/settings/preferences/",
         WorkspaceSettingsUpdateAPIView.as_view(),
         name="workspace_settings_preferences",
+    ),
+
+    path(
+        "<uuid:workspace_id>/activity/",
+        WorkspaceActivityAPIView.as_view(),
+        name="workspace_activity",
+    ),
+
+    path(
+        "<uuid:workspace_id>/files/",
+        WorkspaceFilesAPIView.as_view(),
+        name="workspace_files",
     ),
 ]

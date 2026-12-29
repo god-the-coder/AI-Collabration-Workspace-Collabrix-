@@ -5,6 +5,7 @@ import { useOutletContext } from "react-router-dom";
 
 import ProjectPulse from "./components/ProjectPulse";
 import TaskProgress from "./components/TaskProgress";
+import Milestones from "./components/Milestones";
 import RecentActivity from "./components/RecentActivity";
 import AIProjectSummary from "./components/AIProjectSummary";
 
@@ -76,7 +77,9 @@ export default function Overview() {
 
       <TaskProgress progress={overviewData?.task_progress} />
 
-      <RecentActivity />
+      <Milestones projectId={project?.id} />
+
+      <RecentActivity projectId={project?.id} />
 
       <AIProjectSummary />
     </div>

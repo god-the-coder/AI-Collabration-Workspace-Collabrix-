@@ -3,8 +3,11 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  deleteNotification,
+  clearAllNotifications,
 } from "../../api/notification.api";
 import { mapNotification } from "../../utils/notifications";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 
 const NOTIF_TYPE_CONFIG = {
   mention: {
@@ -66,6 +69,8 @@ export default function Notifications() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
 
   useEffect(() => {
     fetchNotifications();
@@ -113,6 +118,32 @@ export default function Notifications() {
     }
   }
 
+  async function dismissOne(id) {
+    const previous = items;
+    setItems((prev) => prev.filter((n) => n.id !== id));
+    try {
+      await deleteNotification(id);
+    } catch (err) {
+      console.error("Failed to delete notification", err);
+      setItems(previous);
+    }
+  }
+
+  async function clearAll() {
+    setIsClearing(true);
+    const previous = items;
+    try {
+      await clearAllNotifications();
+      setItems([]);
+      setShowClearConfirm(false);
+    } catch (err) {
+      console.error("Failed to clear notifications", err);
+      setItems(previous);
+    } finally {
+      setIsClearing(false);
+    }
+  }
+
   const unreadCount = items.filter((n) => n.unread).length;
   const visibleItems = filter === "unread" ? items.filter((n) => n.unread) : items;
 
@@ -129,16 +160,38 @@ export default function Notifications() {
           </p>
         </div>
 
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={markAllRead}
-            className="shrink-0 rounded-xl border border-zinc-200/70 px-4 py-2 text-[13px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.04] dark:hover:text-zinc-100"
-          >
-            Mark all as read
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllRead}
+              className="rounded-xl border border-zinc-200/70 px-4 py-2 text-[13px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.04] dark:hover:text-zinc-100"
+            >
+              Mark all as read
+            </button>
+          )}
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowClearConfirm(true)}
+              className="rounded-xl border border-zinc-200/70 px-4 py-2 text-[13px] font-medium text-zinc-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:border-red-500/30 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={showClearConfirm}
+        title="Clear all notifications?"
+        message="This will permanently remove every notification. This can't be undone."
+        confirmLabel="Clear all"
+        variant="danger"
+        isLoading={isClearing}
+        onConfirm={clearAll}
+        onCancel={() => setShowClearConfirm(false)}
+      />
 
       {/* Filter tabs */}
       <div className="mt-6 flex items-center gap-1.5 border-b border-zinc-200/70 dark:border-white/[0.06]">
@@ -190,7 +243,7 @@ export default function Notifications() {
         ) : (
           <div className="flex flex-col gap-2.5">
             {visibleItems.map((notif) => (
-              <NotificationRow key={notif.id} notif={notif} onRead={markOneRead} />
+              <NotificationRow key={notif.id} notif={notif} onRead={markOneRead} onDismiss={dismissOne} />
             ))}
           </div>
         )}
@@ -199,20 +252,40 @@ export default function Notifications() {
   );
 }
 
-function NotificationRow({ notif, onRead }) {
+function NotificationRow({ notif, onRead, onDismiss }) {
   const cfg = NOTIF_TYPE_CONFIG[notif.type] || NOTIF_TYPE_CONFIG.mention;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onRead(notif.id)}
-      className={`group relative flex w-full items-start gap-3.5 overflow-hidden rounded-2xl border p-4 text-left backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_30px_-12px_rgba(24,24,27,0.12)] dark:hover:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)] ${
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") onRead(notif.id);
+      }}
+      className={`group relative flex w-full cursor-pointer items-start gap-3.5 overflow-hidden rounded-2xl border p-4 text-left backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_30px_-12px_rgba(24,24,27,0.12)] dark:hover:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)] ${
         notif.unread
           ? "border-indigo-200/70 bg-indigo-50/40 dark:border-indigo-400/20 dark:bg-indigo-500/[0.04]"
           : "border-zinc-200/70 bg-white/70 dark:border-white/[0.06] dark:bg-white/[0.025]"
       }`}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
+
+      {/* Dismiss */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDismiss(notif.id);
+        }}
+        aria-label="Dismiss notification"
+        className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-700 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
 
       {/* Avatar + type badge */}
       <div className="relative mt-0.5 shrink-0">
@@ -254,13 +327,13 @@ function NotificationRow({ notif, onRead }) {
       </div>
 
       {/* Unread indicator */}
-      <div className="mt-2 shrink-0">
+      <div className="mt-2 shrink-0 pr-5">
         {notif.unread
           ? <span className="block h-2 w-2 rounded-full bg-indigo-500" />
           : <span className="block h-2 w-2" />
         }
       </div>
-    </button>
+    </div>
   );
 }
 

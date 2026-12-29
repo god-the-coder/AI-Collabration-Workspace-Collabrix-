@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectRole
+from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectRole, Milestone, MilestoneStatus
 from apps.tasks.models import Task
 from apps.workspaces.models import WorkspaceMember
 
@@ -186,6 +186,8 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
             "members_count",
             "initials",
             "logo",
+            "is_archived",
+            "archived_at",
         ]
 
     def get_progress_percentage(self, obj):
@@ -220,6 +222,13 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
 class ProjectLogoUpdateSerializer(serializers.Serializer):
 
     logo = serializers.FileField(
+        required=True
+    )
+
+
+class ProjectArchiveUpdateSerializer(serializers.Serializer):
+
+    is_archived = serializers.BooleanField(
         required=True
     )
 
@@ -568,5 +577,76 @@ class AddProjectMembersSerializer(serializers.Serializer):
             )
 
         return value
+
+
+class MilestoneSerializer(serializers.ModelSerializer):
+
+    tasks_count = serializers.IntegerField(
+        read_only=True
+    )
+
+    completed_tasks_count = serializers.IntegerField(
+        read_only=True
+    )
+
+    class Meta:
+        model = Milestone
+        fields = [
+            "id",
+            "title",
+            "description",
+            "due_date",
+            "status",
+            "tasks_count",
+            "completed_tasks_count",
+        ]
+
+
+class MilestoneCreateSerializer(serializers.Serializer):
+
+    title = serializers.CharField(
+        min_length=2,
+        max_length=64,
+    )
+
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    due_date = serializers.DateField(
+        required=True,
+    )
+
+    status = serializers.ChoiceField(
+        choices=MilestoneStatus.choices,
+        required=False,
+        default=MilestoneStatus.PENDING,
+    )
+
+
+class MilestoneUpdateSerializer(serializers.Serializer):
+
+    title = serializers.CharField(
+        min_length=2,
+        max_length=64,
+        required=False,
+    )
+
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    due_date = serializers.DateField(
+        required=False,
+    )
+
+    status = serializers.ChoiceField(
+        choices=MilestoneStatus.choices,
+        required=False,
+    )
 
 

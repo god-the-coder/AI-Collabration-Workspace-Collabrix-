@@ -12,6 +12,7 @@ import {
 import CreateProjectModal from './CreateProjectModal';
 import { globalProjects } from '../../api/project.api';
 import Avatar from '../../components/common/Avatar';
+import SearchInput from '../../components/common/SearchInput';
 
 
 
@@ -70,6 +71,7 @@ const formatDate = (dateStr) => {
 const Projects = () => {
   const [hoveredProject, setHoveredProject] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // ── API state ────────────────────────────────────────────────────────────
   const [summary, setSummary] = useState(null);
@@ -404,6 +406,17 @@ const Projects = () => {
     );
   };
 
+  // ── Search ───────────────────────────────────────────────────────────────
+  const filteredProjects = projects.filter((project) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      project.name?.toLowerCase().includes(q) ||
+      project.description?.toLowerCase().includes(q) ||
+      project.workspace?.name?.toLowerCase().includes(q)
+    );
+  });
+
   // ── Projects grid ────────────────────────────────────────────────────────
   const ProjectsGridSection = () => {
     if (isLoading) {
@@ -467,20 +480,38 @@ const Projects = () => {
             All Projects
           </h2>
           <span className="text-[12.5px] font-medium text-zinc-400 dark:text-zinc-500">
-            {projects.length} project{projects.length !== 1 ? 's' : ''}
+            {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project, idx) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              isFeatured={idx === 0}
-              isHovered={hoveredProject === project.id}
-            />
-          ))}
+        <div className="mb-4">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search projects..."
+            className="sm:w-72"
+          />
         </div>
+
+        {filteredProjects.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200/70 bg-white/70 py-16 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+            <FolderOpen size={28} className="text-zinc-300 dark:text-zinc-600" />
+            <p className="text-[13px] font-medium text-zinc-400 dark:text-zinc-500">
+              No projects match your search.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredProjects.map((project, idx) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                isFeatured={idx === 0 && !searchQuery}
+                isHovered={hoveredProject === project.id}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   };

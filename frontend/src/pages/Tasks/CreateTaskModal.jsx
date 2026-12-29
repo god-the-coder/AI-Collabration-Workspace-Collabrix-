@@ -405,7 +405,7 @@ export default function CreateTaskModal({
                 }
                 options={milestones.map(
                   (milestone) => ({
-                    label: milestone.name,
+                    label: milestone.title,
                     value: milestone.id,
                   })
                 )}
