@@ -7,6 +7,14 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(frontend): lazy-load heavy modals, prefetch routes, and remove dead code`.**
+  Lazy-loaded `TaskDetailsDrawer` and `CreateTaskModal` in
+  `frontend/src/pages/Tasks/Tasks.jsx` and `InviteWorkspaceMemberModal` in
+  `frontend/src/components/layout/WorkSpaceLayout.jsx`. Added route chunk
+  prefetching on hover/focus in `frontend/src/routes/prefetch.js` and
+  `frontend/src/components/common/Sidebar.jsx`. Removed unused imports/icons in
+  `Navbar.jsx`, `Tasks.jsx`, and `Avatar.jsx` (added `loading="lazy"` +
+  `decoding="async"` on avatar images).
 - **2026-12-29 — `perf(frontend): adopt TanStack Query server state and route code splitting`.**
   Installed `@tanstack/react-query` (`frontend/package.json`), added
   `frontend/src/lib/queryClient.js` (`queryClient` + `queryKeys`), wrapped the

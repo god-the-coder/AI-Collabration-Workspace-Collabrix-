@@ -1,4 +1,3 @@
-import React from 'react';
 import { getMediaUrl } from '../../utils/media';
 
 // Consistent gradient background used for initials fallback across the app.
@@ -28,6 +27,8 @@ export default function Avatar({
       <img
         src={resolvedSrc}
         alt={name || 'Avatar'}
+        loading="lazy"
+        decoding="async"
         className={`shrink-0 ${rounded} object-cover ${sizeClass} ${className}`}
       />
     );

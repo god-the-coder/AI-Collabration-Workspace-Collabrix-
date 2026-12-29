@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useParams } from 'react-router-dom';
 import {
@@ -8,11 +8,14 @@ import {
   Link2,
   LogOut,
 } from 'lucide-react';
-import InviteWorkspaceMemberModal from '../../pages/Workspaces/InviteWorkspaceMemberModal';
 import { localWS, leaveWorkspaceWS } from '../../api/workspace.api';
 import Avatar from '../common/Avatar';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Skeleton } from '../ui/Skeleton';
+
+const InviteWorkspaceMemberModal = lazy(() =>
+  import('../../pages/Workspaces/InviteWorkspaceMemberModal')
+);
 
 
 
@@ -164,10 +167,12 @@ function WorkspaceHeader({ workspace }) {
         </button>
 
         {showModal && (
-          <InviteWorkspaceMemberModal
-            workspaceId={workspaceId}
-            onClose={() => setShowModal(false)}
-          />
+          <Suspense fallback={null}>
+            <InviteWorkspaceMemberModal
+              workspaceId={workspaceId}
+              onClose={() => setShowModal(false)}
+            />
+          </Suspense>
         )}
 
         <OverflowMenu workspaceId={workspaceId} />
