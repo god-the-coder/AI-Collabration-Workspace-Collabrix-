@@ -1,5 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Count, Q
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 
 from apps.tasks.models import Task, TaskComment, TaskStatus, TaskPriorities
@@ -337,40 +338,29 @@ class GlobalTaskService:
         )
 
         # ---------------------------------------------------------
-        # Overview statistics
+        # Overview statistics (single conditional aggregate query)
         # ---------------------------------------------------------
-
-        assigned_to_me = base_queryset.count()
-
-        due_today_count = base_queryset.filter(
-            due_date=today
-        ).exclude(
-            status__in=[
-                TaskStatus.COMPLETED,
-                TaskStatus.CANCELLED,
-            ]
-        ).count()
-
-        overdue_count = base_queryset.filter(
-            due_date__lt=today
-        ).exclude(
-            status__in=[
-                TaskStatus.COMPLETED,
-                TaskStatus.CANCELLED,
-            ]
-        ).count()
-
-        completed_this_week = base_queryset.filter(
-            status=TaskStatus.COMPLETED,
-            completed_at__date__gte=week_start,
-            completed_at__date__lt=week_end,
-        ).count()
+        open_filter = ~Q(status__in=[TaskStatus.COMPLETED, TaskStatus.CANCELLED])
+        overview_counts = base_queryset.aggregate(
+            assigned_to_me=Count("id", distinct=True),
+            due_today=Count("id", filter=Q(due_date=today) & open_filter, distinct=True),
+            overdue=Count("id", filter=Q(due_date__lt=today) & open_filter, distinct=True),
+            completed_this_week=Count(
+                "id",
+                filter=Q(
+                    status=TaskStatus.COMPLETED,
+                    completed_at__date__gte=week_start,
+                    completed_at__date__lt=week_end,
+                ),
+                distinct=True,
+            ),
+        )
 
         # ---------------------------------------------------------
-        # Due Today
+        # Task lists (evaluate once and reuse len() for counts)
         # ---------------------------------------------------------
 
-        due_today_tasks = (
+        due_today_tasks = list(
             base_queryset
             .filter(due_date=today)
             .exclude(
@@ -382,11 +372,7 @@ class GlobalTaskService:
             .order_by("due_date", "-updated_at")
         )
 
-        # ---------------------------------------------------------
-        # Overdue
-        # ---------------------------------------------------------
-
-        overdue_tasks = (
+        overdue_tasks = list(
             base_queryset
             .filter(due_date__lt=today)
             .exclude(
@@ -398,11 +384,7 @@ class GlobalTaskService:
             .order_by("due_date", "-updated_at")
         )
 
-        # ---------------------------------------------------------
-        # Upcoming
-        # ---------------------------------------------------------
-
-        upcoming_tasks = (
+        upcoming_tasks = list(
             base_queryset
             .filter(due_date__gt=today)
             .exclude(
@@ -416,24 +398,24 @@ class GlobalTaskService:
 
         return {
             "overview": {
-                "assigned_to_me": assigned_to_me,
-                "due_today": due_today_count,
-                "overdue": overdue_count,
-                "completed_this_week": completed_this_week,
+                "assigned_to_me": overview_counts["assigned_to_me"] or 0,
+                "due_today": overview_counts["due_today"] or 0,
+                "overdue": overview_counts["overdue"] or 0,
+                "completed_this_week": overview_counts["completed_this_week"] or 0,
             },
 
             "due_today": {
-                "count": due_today_tasks.count(),
+                "count": len(due_today_tasks),
                 "tasks": due_today_tasks,
             },
 
             "overdue": {
-                "count": overdue_tasks.count(),
+                "count": len(overdue_tasks),
                 "tasks": overdue_tasks,
             },
 
             "upcoming": {
-                "count": upcoming_tasks.count(),
+                "count": len(upcoming_tasks),
                 "tasks": upcoming_tasks,
             },
         }

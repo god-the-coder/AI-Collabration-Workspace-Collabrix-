@@ -117,9 +117,9 @@ class WorkspaceListSerializer(serializers.ModelSerializer):
         return obj.name[:2].upper()
 
     def get_recent_members(self, obj):
-
+        # Slice the prefetched list in Python so Django's prefetch cache is reused.
         serializer = WorkspaceRecentMemberSerializer(
-            obj.members.all()[:3],
+            list(obj.members.all())[:3],
             many=True,
         )
 

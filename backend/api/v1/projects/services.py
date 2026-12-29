@@ -23,11 +23,31 @@ class ProjectsListService:
 
     @staticmethod
     def get_projects_summary(user):
+        now = timezone.now()
+        counts = Project.objects.filter(
+            members__user=user,
+            is_archived=False,
+            is_deleted=False,
+        ).aggregate(
+            total_projects=Count("id", distinct=True),
+            active_projects=Count(
+                "id", filter=Q(status=ProjectStatus.ACTIVE), distinct=True
+            ),
+            completed_projects=Count(
+                "id", filter=Q(status=ProjectStatus.COMPLETED), distinct=True
+            ),
+            projects_at_risk=Count(
+                "id",
+                filter=Q(due_date__lt=now)
+                & ~Q(status__in=[ProjectStatus.COMPLETED, ProjectStatus.CANCELLED]),
+                distinct=True,
+            ),
+        )
         return {
-            "total_projects": ProjectsListService.get_total_projects_count(user),
-            "active_projects": ProjectsListService.get_active_projects_count(user),
-            "completed_projects": ProjectsListService.get_completed_projects_count(user),
-            "projects_at_risk": ProjectsListService.get_projects_at_risk(user)
+            "total_projects": counts["total_projects"] or 0,
+            "active_projects": counts["active_projects"] or 0,
+            "completed_projects": counts["completed_projects"] or 0,
+            "projects_at_risk": counts["projects_at_risk"] or 0,
         }
 
     @staticmethod

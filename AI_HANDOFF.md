@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `perf(backend): eliminate N+1 queries, consolidate aggregates, and clean auth I/O`.**
+  Removed 7 synchronous `print()` debug calls per request in
+  `backend/common/authentication.py` (`CookieJWTAuthentication`). Fixed
+  `WorkspaceListSerializer.get_recent_members` in
+  `backend/api/v1/workspaces/serializers.py` to slice prefetched `members` in
+  Python (`list(obj.members.all())[:3]`) instead of bypassing prefetch cache.
+  Consolidated `ProjectsListService.get_projects_summary` (`backend/api/v1/projects/services.py`)
+  from 4 `.count()` queries to 1 conditional `aggregate()`, and consolidated
+  `GlobalTaskService.get_global_tasks` (`backend/api/v1/tasks/services.py`)
+  from 10 queries down to 4 queries. Added `test_global_tasks_uses_consolidated_queries`
+  in `backend/apps/tasks/tests.py`.
 - **2026-12-29 — `perf(frontend): lazy-load heavy modals, prefetch routes, and remove dead code`.**
   Lazy-loaded `TaskDetailsDrawer` and `CreateTaskModal` in
   `frontend/src/pages/Tasks/Tasks.jsx` and `InviteWorkspaceMemberModal` in

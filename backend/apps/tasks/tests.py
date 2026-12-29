@@ -115,3 +115,10 @@ class TaskUpdateAPITests(APITestCase):
         self.assertEqual(del_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(self.client.get(comments_url).data), 0)
 
+    def test_global_tasks_uses_consolidated_queries(self):
+        self.client.force_authenticate(user=self.user)
+        with self.assertNumQueries(4):
+            res = self.client.get(reverse("tasks:global_tasks"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("overview", res.data)
+
