@@ -1,6 +1,6 @@
 
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 
 import ProjectPulse from "./components/ProjectPulse";
@@ -81,7 +81,10 @@ export default function Overview() {
 
       <RecentActivity projectId={project?.id} />
 
-      <AIProjectSummary />
+      <AIProjectSummary
+        workspaceId={project?.workspace_id}
+        projectId={project?.id}
+      />
     </div>
   );
 }

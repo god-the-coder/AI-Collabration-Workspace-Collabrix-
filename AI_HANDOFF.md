@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): wire frontend AIAssistant and AIProjectSummary to /api/v1/ai/*`.**
+  Updated `frontend/src/api/aiAssistant.api.js` with clients for
+  `/api/v1/ai/chat/`, `/api/v1/ai/conversations/`, `/api/v1/ai/knowledge/`,
+  `/api/v1/ai/intelligence/summary/`, and `/api/v1/ai/metrics/` (keeping
+  team chat summary helpers on `v1/communications/`). Wired
+  `frontend/src/pages/AIAssistant/AiAssistant.jsx` to multi-turn AI chat with
+  source citations, conversation creation/deletion, Workspace Health & Risks
+  summary dialog, Knowledge Base (RAG) document indexing/deletion dialog, and
+  skeleton loading. Wired `frontend/src/pages/Projects/Overview.jsx` and
+  `frontend/src/pages/Projects/components/AIProjectSummary.jsx` to live
+  project intelligence summaries.
 - **2026-12-29 — `feat(ai): implement Phase 12 testing, evaluation, monitoring, and caching`.**
   Added structured latency/error/token/cost tracking in
   `backend/api/v1/ai/monitoring.py` (`AIMetricsRegistry`, `GET /api/v1/ai/metrics/`)
