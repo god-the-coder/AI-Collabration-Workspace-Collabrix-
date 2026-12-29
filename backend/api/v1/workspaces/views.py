@@ -20,6 +20,7 @@ from .serializers import (
     CreateWorkspaceSerializer,
     CreateWorkspaceResponseSerializer,
     InviteMemberSerializer,
+    AcceptInvitationNotificationSerializer,
     ChangeMemberRoleSerializer,
     MemberRoleResponseSerializer,
     WorkspaceGeneralSerializer,
@@ -320,6 +321,28 @@ class AcceptInvitationAPIView(APIView):
             print(type(e))
             print(e)
             raise
+
+
+class AcceptInvitationFromNotificationAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = AcceptInvitationNotificationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        workspace = InvitationService.accept_invitation_from_notification(
+            user=request.user,
+            notification_id=serializer.validated_data["notification_id"],
+        )
+        return Response(
+            {
+                "message": "Invitation accepted successfully.",
+                "workspace": {
+                    "id": workspace.id,
+                    "name": workspace.name,
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 # ============================================================

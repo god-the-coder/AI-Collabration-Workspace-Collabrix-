@@ -178,8 +178,8 @@ class NotificationService:
             title="Invitation Accepted",
             message=f"{actor.username} accepted your invitation to join '{workspace.name}'.",
             notification_type=NotificationType.WORKSPACE_INVITATION,
-            target_type=NotificationTargetType.INVITATION,
-            target_id=invitation.id,
+            target_type=None,
+            target_id=None,
         )
 
     @staticmethod

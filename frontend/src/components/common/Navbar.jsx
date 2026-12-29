@@ -12,6 +12,7 @@ import {
   clearAllNotifications,
 } from "../../api/notification.api";
 import { mapNotification } from "../../utils/notifications";
+import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 
 /* =====================================================================
    NOTIFICATIONS DATA
@@ -291,9 +292,12 @@ function ProfileMenu({ user }) {
 ====================================================================== */
 
 function NotificationMenu() {
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [acceptingInvitationId, setAcceptingInvitationId] = useState(null);
+  const [actionError, setActionError] = useState(null);
   const containerRef = useRef(null);
 
   const unreadCount = items.filter((n) => n.unread).length;
@@ -355,6 +359,31 @@ function NotificationMenu() {
     } catch (err) {
       console.error("Failed to mark notification read", err);
       setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: true } : n)));
+    }
+  }
+
+  async function acceptInvitation(notif) {
+    setAcceptingInvitationId(notif.id);
+    setActionError(null);
+    try {
+      const response = await acceptInvitationFromNotificationWS(notif.id);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === notif.id ? { ...item, unread: false } : item
+        )
+      );
+      setIsOpen(false);
+      const workspaceId = response.data?.workspace?.id;
+      navigate(workspaceId ? `/workspaces/${workspaceId}` : "/workspaces");
+    } catch (err) {
+      console.error("Failed to accept workspace invitation", err);
+      setActionError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Failed to accept the workspace invitation."
+      );
+    } finally {
+      setAcceptingInvitationId(null);
     }
   }
 
@@ -441,6 +470,11 @@ function NotificationMenu() {
 
         {/* Notification rows */}
         <div className="max-h-[420px] overflow-y-auto sm:max-h-[360px]">
+          {actionError && (
+            <p role="alert" className="px-4 py-2 text-[12px] text-red-600 dark:text-red-400">
+              {actionError}
+            </p>
+          )}
           {isLoading ? (
             <div className="px-4 py-8 text-center text-[13px] text-zinc-400 dark:text-zinc-500">
               Loading notifications…
@@ -453,15 +487,18 @@ function NotificationMenu() {
             items.map((notif, idx) => {
               const cfg = NOTIF_TYPE_CONFIG[notif.type] || NOTIF_TYPE_CONFIG.mention;
               return (
-                <button
+                <div
                   key={notif.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => markOneRead(notif.id)}
-                  className={`group flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] ${
+                  className={`${
                     idx < items.length - 1 ? "border-b border-zinc-100 dark:border-white/[0.04]" : ""
                   }`}
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => markOneRead(notif.id)}
+                    className="group flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50/80 dark:hover:bg-white/[0.03]"
+                  >
                   {/* Avatar + type badge */}
                   <div className="relative mt-0.5 shrink-0">
                     {notif.avatar ? (
@@ -512,7 +549,18 @@ function NotificationMenu() {
                       : <span className="block h-2 w-2" />
                     }
                   </div>
-                </button>
+                  </button>
+                  {notif.canAcceptWorkspaceInvitation && (
+                    <button
+                      type="button"
+                      disabled={acceptingInvitationId === notif.id}
+                      onClick={() => acceptInvitation(notif)}
+                      className="ml-[3.25rem] mb-3 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {acceptingInvitationId === notif.id ? "Accepting..." : "Accept invitation"}
+                    </button>
+                  )}
+                </div>
               );
             })
           )}

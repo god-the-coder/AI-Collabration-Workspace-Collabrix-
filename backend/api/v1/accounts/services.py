@@ -1,5 +1,7 @@
+import logging
 import secrets
 from datetime import timedelta
+from smtplib import SMTPException
 from django.db import transaction
 from django.utils import timezone
 from django.core.mail import send_mail
@@ -9,8 +11,9 @@ from apps.accounts.models import UserModel, SessionsModel, PasswordResetTokenMod
 from django.contrib.auth import authenticate
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from django.conf import settings
-from apps.accounts.models import UserModel
 
+
+logger = logging.getLogger(__name__)
 
 
 class AuthService:
@@ -105,20 +108,16 @@ class AuthService:
             # Don't reveal whether an account exists for this email.
             return
 
+        now = timezone.now()
         token = secrets.token_urlsafe(32)
 
         PasswordResetTokenModel.objects.create(
             user=user,
             token=token,
-            expires_at=timezone.now() + AuthService.RESET_TOKEN_TTL,
+            expires_at=now + AuthService.RESET_TOKEN_TTL,
         )
 
-        frontend_url = getattr(
-            settings,
-            "FRONTEND_URL",
-            "http://localhost:3000"
-        )
-
+        frontend_url = settings.FRONTEND_URL
         reset_url = (
             f"{frontend_url.rstrip('/')}/reset-password/{token}"
         )
@@ -126,28 +125,42 @@ class AuthService:
         subject = "Reset your Collabrix password"
 
         message = (
-            f"Hi {user.username},\n\n"
+            f"Hi {user.first_name or user.username},\n\n"
             f"Reset your password here: {reset_url}\n\n"
             "This link expires in 1 hour. If you didn't request this, "
             "you can safely ignore this email."
         )
 
         try:
-            send_mail(
+            sent_count = send_mail(
                 subject=subject,
                 message=message,
-                from_email=getattr(
-                    settings,
-                    "DEFAULT_FROM_EMAIL",
-                    "no-reply@example.com"
-                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[user.email],
                 fail_silently=False,
             )
-        except Exception:
-            # Email failure must not break the request/response flow, and
-            # must not reveal whether the account exists.
+        except (OSError, SMTPException, TimeoutError):
+            logger.exception("Password reset email delivery failed.")
+            PasswordResetTokenModel.objects.filter(
+                user=user,
+                token=token,
+                used_at__isnull=True,
+            ).update(used_at=timezone.now())
             return
+
+        if sent_count != 1:
+            logger.error("Password reset email was not accepted by the email backend.")
+            PasswordResetTokenModel.objects.filter(
+                user=user,
+                token=token,
+                used_at__isnull=True,
+            ).update(used_at=timezone.now())
+            return
+
+        PasswordResetTokenModel.objects.filter(
+            user=user,
+            used_at__isnull=True,
+        ).exclude(token=token).update(used_at=timezone.now())
 
     @staticmethod
     @transaction.atomic
@@ -172,8 +185,10 @@ class AuthService:
         user.set_password(new_password)
         user.save(update_fields=["password"])
 
-        reset_token.used_at = timezone.now()
-        reset_token.save(update_fields=["used_at"])
+        PasswordResetTokenModel.objects.filter(
+            user=user,
+            used_at__isnull=True,
+        ).update(used_at=timezone.now())
 
         SessionsModel.objects.filter(
             user=user,

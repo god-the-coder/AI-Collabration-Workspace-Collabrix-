@@ -550,6 +550,10 @@ class InviteMemberSerializer(
     )
 
 
+class AcceptInvitationNotificationSerializer(serializers.Serializer):
+    notification_id = serializers.UUIDField(required=True)
+
+
 # ============================================================
 # Change member role
 # ============================================================
