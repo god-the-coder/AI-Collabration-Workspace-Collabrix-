@@ -7,6 +7,17 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(ai): implement Phase 2 AI provider integration (Groq)`.**
+  Added `backend/api/v1/ai/exceptions.py` (`AIError`, `AIConfigurationError`,
+  `AITimeoutError`, `AIProviderError`), `backend/api/v1/ai/integrations/groq_provider.py`
+  (`GroqProvider` with timeout, exponential-backoff retries on 429/5xx/network
+  errors, and safe error parsing), `backend/api/v1/ai/providers/factory.py`
+  (`get_ai_provider`), and centralized `AIService` in
+  `backend/api/v1/ai/services/ai_service.py`. Added `AI_PROVIDER`, `GROQ_API_KEY`,
+  `GROQ_MODEL`, `GROQ_BASE_URL`, and `AI_MAX_RETRIES` to
+  `backend/config/settings/base.py` and `backend/.env.example`. Verified with 8
+  passing `api.v1.ai` tests (mocked HTTP; no live Groq call made yet because
+  `GROQ_API_KEY` in `backend/.env` is still a placeholder).
 - **2026-12-29 — `feat(ai): implement Phase 1 AI architecture and foundation`.**
   Scaffolded the modular, provider-independent AI foundation under
   `backend/api/v1/ai/` (`assistant.py`, `context/{engine,retriever,permission_filter,builder}.py`,

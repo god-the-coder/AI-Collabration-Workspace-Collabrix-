@@ -93,6 +93,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
 REDIS_URL = config('REDIS_URL', default='')
+AI_PROVIDER = config('AI_PROVIDER', default='groq')
+GROQ_API_KEY = config('GROQ_API_KEY', default='')
+GROQ_MODEL = config('GROQ_MODEL', default='llama-3.3-70b-versatile')
+GROQ_BASE_URL = config(
+    'GROQ_BASE_URL',
+    default='https://api.groq.com/openai/v1',
+)
 OPENAI_API_KEY = config('OPENAI_API_KEY', default='')
 OPENAI_MODEL = config('OPENAI_MODEL', default='gpt-4o-mini')
 OPENAI_BASE_URL = config(
@@ -100,6 +107,7 @@ OPENAI_BASE_URL = config(
     default='https://api.openai.com/v1',
 )
 AI_REQUEST_TIMEOUT = config('AI_REQUEST_TIMEOUT', default=25, cast=int)
+AI_MAX_RETRIES = config('AI_MAX_RETRIES', default=2, cast=int)
 USE_IN_MEMORY_CHANNEL_LAYER = config(
     'USE_IN_MEMORY_CHANNEL_LAYER',
     default=False,

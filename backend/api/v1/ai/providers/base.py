@@ -1,7 +1,7 @@
 """Base AI Provider contract: isolates external LLM APIs from business logic."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -11,7 +11,9 @@ class ProviderRequest:
 
     system_prompt: str
     messages: list[dict[str, str]]
-    context: dict[str, Any]
+    context: dict[str, Any] = field(default_factory=dict)
+    temperature: float = 0.3
+    max_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -25,7 +27,7 @@ class ProviderResponse:
 
 
 class BaseAIProvider(ABC):
-    """Abstract adapter implemented by concrete provider integrations in later phases."""
+    """Abstract adapter implemented by concrete provider integrations."""
 
     @abstractmethod
     def generate(self, request: ProviderRequest) -> ProviderResponse:
