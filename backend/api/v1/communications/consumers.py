@@ -13,11 +13,7 @@ from .serializers import (
     ReactionToggleSerializer,
     UpdateMessageSerializer,
 )
-from .services import CommunicationService
-
-# Process-local online connection counters (user_id str -> count).
-# Swap to Redis-backed TTL sets when scaling horizontally across workers.
-_ONLINE_USER_COUNTS = {}
+from .services import ChatPresenceService, CommunicationService
 
 
 class ChatConsumer(AsyncJsonWebsocketConsumer):
@@ -40,22 +36,26 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
         self.user = user
         self.group_name = user_group_name(user.id)
+        self.presence_connection_id, should_broadcast_online = (
+            await database_sync_to_async(ChatPresenceService.register_connection)(
+                user.id
+            )
+        )
 
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
 
-        uid_key = str(user.id)
-        prev_count = _ONLINE_USER_COUNTS.get(uid_key, 0)
-        _ONLINE_USER_COUNTS[uid_key] = prev_count + 1
-
         peer_ids = await self._get_peer_ids()
-        online_peer_ids = [
-            str(pid) for pid in peer_ids if _ONLINE_USER_COUNTS.get(str(pid), 0) > 0
-        ]
+        online_peer_ids = await database_sync_to_async(
+            ChatPresenceService.online_user_ids
+        )(peer_ids)
         await self.send_json(
-            {"type": "presence.snapshot", "online_user_ids": online_peer_ids}
+            {
+                "type": "presence.snapshot",
+                "online_user_ids": [str(user_id) for user_id in online_peer_ids],
+            }
         )
-        if prev_count == 0 and peer_ids:
+        if should_broadcast_online and peer_ids:
             await database_sync_to_async(broadcast_presence_event)(
                 user.id, peer_ids, True
             )
@@ -64,18 +64,16 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if hasattr(self, "group_name"):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
-        if hasattr(self, "user"):
-            uid_key = str(self.user.id)
-            next_count = _ONLINE_USER_COUNTS.get(uid_key, 0) - 1
-            if next_count <= 0:
-                _ONLINE_USER_COUNTS.pop(uid_key, None)
+        if hasattr(self, "presence_connection_id"):
+            should_broadcast_offline = await database_sync_to_async(
+                ChatPresenceService.unregister_connection
+            )(self.user.id, self.presence_connection_id)
+            if should_broadcast_offline:
                 peer_ids = await self._get_peer_ids()
                 if peer_ids:
                     await database_sync_to_async(broadcast_presence_event)(
                         self.user.id, peer_ids, False
                     )
-            else:
-                _ONLINE_USER_COUNTS[uid_key] = next_count
 
     async def receive_json(self, content, **kwargs):
         if not isinstance(content, dict):
@@ -85,6 +83,15 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         action = content.get("type")
 
         if action == "ping":
+            await database_sync_to_async(ChatPresenceService.refresh_connection)(
+                self.user.id,
+                self.presence_connection_id,
+            )
+            peer_ids = await self._get_peer_ids()
+            if peer_ids:
+                await database_sync_to_async(broadcast_presence_event)(
+                    self.user.id, peer_ids, True
+                )
             await self.send_json({"type": "pong"})
             return
 

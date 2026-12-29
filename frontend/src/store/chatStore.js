@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import {
+  createDirectConversation as createDirectConversationRequest,
   deleteConversationMessage,
   getConversationMessages,
   getConversations,
@@ -45,6 +46,11 @@ const sortConversationsByActivity = (conversations) =>
     return bTime - aTime;
   });
 
+const PRESENCE_TIMEOUT_MS = 75_000;
+const TYPING_TIMEOUT_MS = 5_000;
+const presenceTimers = new Map();
+const typingTimers = new Map();
+
 let latestMessagesRequestId = 0;
 
 const useChatStore = create((set, get) => ({
@@ -76,6 +82,28 @@ const useChatStore = create((set, get) => ({
       throw error;
     } finally {
       set({ isLoadingConversations: false });
+    }
+  },
+
+  createDirectConversation: async (workspaceId, recipientId) => {
+    set({ error: null });
+    try {
+      const response = await createDirectConversationRequest(
+        workspaceId,
+        recipientId,
+      );
+      const conversation = response.data;
+      set((state) => ({
+        conversations: sortConversationsByActivity([
+          conversation,
+          ...state.conversations.filter((item) => item.id !== conversation.id),
+        ]),
+        selectedConversationId: conversation.id,
+      }));
+      return conversation;
+    } catch (error) {
+      set({ error: error.response?.data || error });
+      throw error;
     }
   },
 
@@ -317,21 +345,51 @@ const useChatStore = create((set, get) => ({
     }
 
     if (event.type === "presence.snapshot") {
+      presenceTimers.forEach((timer) => clearTimeout(timer));
+      presenceTimers.clear();
       const online = {};
       (event.online_user_ids || []).forEach((id) => {
-        online[String(id)] = true;
+        const userId = String(id);
+        online[userId] = true;
+        presenceTimers.set(
+          userId,
+          setTimeout(() => {
+            set((prev) => {
+              const next = { ...prev.onlineUserIds };
+              delete next[userId];
+              return { onlineUserIds: next };
+            });
+            presenceTimers.delete(userId);
+          }, PRESENCE_TIMEOUT_MS),
+        );
       });
       set({ onlineUserIds: online });
       return { shouldMarkRead: false };
     }
 
     if (event.type === "presence.updated" && event.user_id) {
+      const userId = String(event.user_id);
+      clearTimeout(presenceTimers.get(userId));
+      presenceTimers.delete(userId);
+      if (event.is_online) {
+        presenceTimers.set(
+          userId,
+          setTimeout(() => {
+            set((prev) => {
+              const next = { ...prev.onlineUserIds };
+              delete next[userId];
+              return { onlineUserIds: next };
+            });
+            presenceTimers.delete(userId);
+          }, PRESENCE_TIMEOUT_MS),
+        );
+      }
       set((prev) => {
         const next = { ...prev.onlineUserIds };
         if (event.is_online) {
-          next[String(event.user_id)] = true;
+          next[userId] = true;
         } else {
-          delete next[String(event.user_id)];
+          delete next[userId];
         }
         return { onlineUserIds: next };
       });
@@ -344,6 +402,25 @@ const useChatStore = create((set, get) => ({
         id: String(event.user.id),
         username: event.user.username || "Someone",
       };
+      const typingKey = `${convId}:${typingUser.id}`;
+      clearTimeout(typingTimers.get(typingKey));
+      typingTimers.delete(typingKey);
+      if (event.is_typing) {
+        typingTimers.set(
+          typingKey,
+          setTimeout(() => {
+            set((prev) => ({
+              typingByConversation: {
+                ...prev.typingByConversation,
+                [convId]: (prev.typingByConversation[convId] || []).filter(
+                  (user) => user.id !== typingUser.id,
+                ),
+              },
+            }));
+            typingTimers.delete(typingKey);
+          }, TYPING_TIMEOUT_MS),
+        );
+      }
       set((prev) => {
         const existing = prev.typingByConversation[convId] || [];
         const filtered = existing.filter((u) => u.id !== typingUser.id);

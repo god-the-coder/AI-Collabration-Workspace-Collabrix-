@@ -1,12 +1,44 @@
 # Collabrix: AI Engineering Handoff
 
-> **Snapshot:** 2026-12-28. Treat this file and the source tree as the working
+> **Snapshot:** 2026-12-29. Treat this file and the source tree as the working
 > truth. The product PDFs define the intended product; the root README is
 > useful background but is partly aspirational and has drifted from the routes
 > and files currently present.
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `fix(chat): finish communication membership lifecycle gaps`.**
+  Added the project-member removal API at
+  `DELETE /api/v1/projects/<project_id>/members/<member_id>/`, with admin-only
+  authorization and project-chat participant cleanup. Hardened project-chat
+  access/listing so a conversation whose project belongs to another workspace
+  is rejected. Added regression coverage and completed the communication suite
+  at 39 tests.
+- **2026-12-29 — `feat(chat): implement Phase 7.8 AI conversations and summaries`.**
+  Added private, workspace-member-scoped AI conversations with persisted user /
+  assistant turns, a configurable OpenAI-compatible provider, and summaries
+  over authorized non-deleted team chat history. Context is limited to the
+  member's workspace, projects, and tasks; summaries are requester-private.
+  Added AI status/session/history/send and summary APIs plus an API-backed
+  assistant UI. Verified with all 37 communications tests, frontend ESLint and
+  production build, Python compilation, and migration application. Provider
+  behavior was tested with mocks; no live provider call was made.
+- **2026-12-29 — `feat(chat): implement Phase 7.7 direct messages`.**
+  Added one-to-one direct conversations, unique per user pair within a
+  workspace, with `POST /api/v1/communications/conversations/direct/` validating
+  both users' current workspace membership and returning the other participant.
+  Added participant-safe REST/WebSocket delivery and a new-message picker plus
+  Direct filter in the shared chat UI. Membership cleanup removes DM access;
+  opening the pair again reuses its conversation. Verified with the 32-test
+  communications suite, frontend ESLint/build, and Python compilation.
+- **2026-12-29 — `feat(chat): implement Phase 7.6 typing and presence`.**
+  Replaced process-local online counts with database-backed connection leases,
+  refreshed by WebSocket heartbeats and removed on disconnect. Presence
+  snapshots and peer broadcasts respect current workspace/project membership.
+  The chat store expires stale presence after 75 seconds and typing indicators
+  after 5 seconds; switching conversations cleans up the old typing state.
+  Verified with all 26 communications tests, frontend ESLint/build, and Python
+  syntax compilation.
 - **2026-12-28 — `feat(chat): implement Phase 7.5 conversation and message search`.**
   Added `GET /api/v1/communications/conversations/<conversation_id>/messages/search/?q=`
   backed by `CommunicationService.search_messages` (participant-only,
@@ -154,9 +186,9 @@ an AI assistant.
 The current application is a React/Vite frontend backed by a Django REST
 Framework monolith. The strongest implemented verticals are authentication,
 workspace membership/invitations, projects, tasks, milestones, files,
-notifications, user settings, and activity feeds. Chat now has its MVP
-backend, lifecycle sync, REST APIs, Channels/Redis WebSocket delivery, and
-real-time React UI wired up (AI still has a static/fixture frontend shell).
+notifications, user settings, and activity feeds. Chat has its MVP backend,
+lifecycle sync, REST APIs, Channels WebSocket delivery, real-time React UI,
+and Phase 7.1–7.8 enhancements wired up.
 
 ## 2. Read these first
 
@@ -190,9 +222,10 @@ React 19 + Vite + Tailwind + Zustand
   (including cookie support), DRF serializers, and a feature-level service
   layer. Keep business logic in `api/v1/<feature>/services.py`, not page views
   or Django models, to match the existing approach.
-- No Django Channels, Redis configuration, ASGI real-time wiring, or OpenAI
-  integration is present in the active settings/routes. The PRD/roadmap call
-  these future work, not completed infrastructure.
+- Chat uses Channels/ASGI; Redis is used when `REDIS_URL` is configured, while
+  the local fallback is in-memory. Presence state is stored as expiring
+  database connection leases. AI chat calls a configurable OpenAI-compatible
+  provider; set `OPENAI_API_KEY` to enable it.
 - `backend/config/settings/base.py` is configured for PostgreSQL. `backend/db.sqlite3`
   and `backend/config/db.sqlite3` exist, but they do not make the current
   configured database SQLite.
@@ -240,7 +273,7 @@ schema authority.
 | Tasks | `Task`, `TaskComment` | A task belongs to workspace; may link to project, milestone, assignee, and parent task. Comments are linked to task and author. |
 | Files | `File`, `FileAttach` | File may belong to workspace and has uploader/media metadata; generic attachment records can target message, task, or task comment. |
 | Notifications/audit | `Notification`, `EventLog` | Notifications have actor/recipient/workspace/optional target; events carry workspace, optional project, actor, resource and JSON metadata. |
-| Communications | `Conversation`, `Message`, plus reactions/mentions/read-related models | Workspace/project lifecycle synchronization, participant-scoped REST APIs, Channels/Redis WebSocket delivery (`ws/communications/`), and real-time `Chats.jsx` are wired up. |
+| Communications | `Conversation`, `Message`, `AIMessage`, `ConversationSummary`, `ChatConnection`, plus reactions/mentions/read-related models | Workspace/project lifecycle synchronization, participant-scoped REST APIs, Channels WebSocket delivery (`ws/communications/`), and real-time chat/AI assistant UIs are wired up. |
 
 ## 6. What is implemented now
 
@@ -254,18 +287,17 @@ schema authority.
 | Projects | `backend/api/v1/projects/` | List/create/detail/overview/tasks/members/available members, logo upload, archive state, activity, milestone CRUD. |
 | Tasks | `backend/api/v1/tasks/` | Global task list, create by workspace, task details, complete and delete. The task model supports hierarchy/comments, but comments/subtasks do not have dedicated API routes registered here. |
 | Notifications | `backend/api/v1/notifications/` | List, mark one/all read, clear all, delete one. |
-| Files/activity | `backend/api/v1/files/`, `backend/api/v1/activity/` | Workspace file operations/detail route and current-user/workspace/project activity feeds. These are newly added, uncommitted work at this snapshot. |
-| Communication domain | `backend/apps/communications/`, `backend/api/v1/communications/` | Workspace/project conversation lifecycle, message history, send/edit/soft-delete, read-marker APIs, Channels WebSocket consumer (`ws/communications/`), and real-time `Chats.jsx` are implemented. |
+| Files/activity | `backend/api/v1/files/`, `backend/api/v1/activity/` | Workspace file operations/detail route and current-user/workspace/project activity feeds. |
+| Communication domain | `backend/apps/communications/`, `backend/api/v1/communications/` | Workspace/project and AI conversation lifecycle, message history/send, chat summaries, read markers, Channels WebSocket consumer (`ws/communications/`), and real-time chat/AI assistant UIs are implemented. |
 
 ### Frontend pages and integration state
 
 - **Connected to APIs:** auth, workspaces, workspace members/settings/files/overview,
   projects/overview/members/tasks/milestones, global tasks, profile/settings,
-  notifications, chat MVP (REST only via `communication.api.js` and `chatStore.js`),
-  activity components and file helpers. Look in `frontend/src/api/`
-  for the exact client call paired with each page.
-- **Static/demo UI needing integration:** `frontend/src/pages/AIAssistant/AiAssistant.jsx`
-  uses hard-coded prompts and responses. It is a presentation scaffold, not real AI.
+  notifications, chat REST and WebSocket features via `communication.api.js`,
+  `chatSocket.js`, and `chatStore.js`, and AI assistant sessions/summaries via
+  `aiAssistant.api.js`. Look in `frontend/src/api/` for the exact client call
+  paired with each page.
 - **Layout/navigation:** global dashboard shell is under
   `frontend/src/components/layout/DashboardLayout.jsx`; workspace and project
   nested shells are `WorkSpaceLayout.jsx` and `ProjectLayout.jsx`.
@@ -301,44 +333,24 @@ rather than a uniform resource convention.
 | Foundation, schema, auth | Substantially implemented. Dependency installation/reproducibility still needs work. |
 | Workspaces and teams | Substantially implemented, including memberships, invitations, roles and settings. |
 | Projects/tasks/Kanban | CRUD-style task/project flows, milestones, task status and activity are present. No verified drag-and-drop Kanban or live updates. |
-| Real-time communication | Chat MVP Phases 0–6 complete + Phase 7.1 (Reactions), 7.2 (Mentions & notifications), 7.3 (Pinned messages), 7.4 (File attachments), and 7.5 (Search) implemented and tested. Remaining Phase 7 enhancements: typing/presence, DMs, and AI chat. |
+| Real-time communication | Chat MVP Phases 0–6 and Phase 7.1–7.8 (reactions, mentions/notifications, pins, attachments, search, typing/presence, direct messages, and AI conversations/summaries) are implemented. |
 | Collaborative docs | Not implemented; there is file storage, which is not collaborative document editing/versioning. |
-| AI workflows | Static assistant UI only; no backend AI provider calls/routes or persisted AI conversation model. |
+| AI workflows | Workspace-scoped AI conversations and private chat summaries are implemented through a configurable OpenAI-compatible provider. Live provider integration requires `OPENAI_API_KEY`; requests were verified with mocked provider responses. |
 | Analytics/productivity | Overview/activity UI and APIs exist; no dedicated analytics/dashboard domain is evident. |
 | GitHub integration | Not implemented. |
 | Deployment/QA | No Docker/CI/deployment configuration or pinned backend dependency manifest found. |
 
-## 9. Current working-tree context (important)
+## 9. Working-tree context
 
-This repository is **not clean**. Do not reset, checkout, or overwrite the
-existing changes. At this snapshot, uncommitted work is concentrated around
-accounts, workspaces, projects, tasks, notifications, audit events, the
-frontend feature pages/layouts, and these new paths:
-
-```text
-backend/api/v1/activity/
-backend/api/v1/files/
-backend/apps/audit/migrations/0003_*.py
-backend/apps/audit/migrations/0004_*.py
-frontend/src/api/activity.api.js
-frontend/src/api/file.api.js
-frontend/src/components/common/ActivityFeed.jsx
-frontend/src/components/common/SearchInput.jsx
-frontend/src/components/ui/ConfirmDialog.jsx
-frontend/src/pages/Auth/ForgotPassword.jsx
-frontend/src/pages/Auth/ResetPassword.jsx
-frontend/src/pages/Projects/components/Milestones.jsx
-```
-
-Before modifying a related area, inspect `git status --short` and `git diff`
-for the relevant files. The uncommitted changes look like active feature work,
-not generated artifacts.
+This handoff describes a source snapshot, not the current workspace state.
+Check `git status --short` and relevant diffs before editing; preserve
+unrelated uncommitted work.
 
 ## 10. Known drift, gaps, and hazards
 
 1. **Do not trust the root README's endpoint list or "supported features"
-   checklist without checking route/source code.** It advertises endpoints and
-   real-time/AI features that are not registered/connected in the current app.
+   checklist without checking route/source code.** Some advertised endpoints
+   are still not registered/connected in the current app.
 2. **Backend setup is not reproducible from the repository alone.** There is
    no `requirements.txt`, `pyproject.toml`, `Pipfile`, container setup, or
    lockfile. A clean Python 3.11 environment could not run `manage.py check`
@@ -352,42 +364,34 @@ not generated artifacts.
 5. **API contract inconsistency is possible.** The frontend API base ends at
    `/api` and helpers prepend `v1/`; maintain that pairing. Also check HTTP
    verbs in the feature helper rather than assuming conventional REST behavior.
-6. **Chat MVP (Phases 0–6) is complete and verified.** All 18 backend
-   communications tests pass (models, services, lifecycle, REST pagination, and
-   WebSocket auth/delivery) and the frontend chat files pass ESLint and
-   `npm run build`. Ensure Redis is running at `REDIS_URL` and serve via ASGI
-   (`daphne` / `runserver`) for multi-worker real-time delivery.
-7. **Tests are sparse.** The only discovered explicit test coverage was two
-   workspace invitation/notification tests. Add focused service/API tests as
-   features change.
+6. **Chat tests and runtime:** the communications tests cover models, services,
+   lifecycle, REST pagination, and WebSocket behavior. Multi-worker WebSocket
+   delivery requires Redis configured via `REDIS_URL`; local fallback is
+   in-memory.
+7. **Coverage outside communications remains uneven.** Add focused service/API
+   tests as other features change; chat coverage does not imply project-wide
+   coverage.
 
 ## 11. Validation snapshot
 
-- `npm run build` in `frontend/` passed on this snapshot.
+- All 39 communications backend tests passed using a temporary Django 5.2
+  environment and SQLite test database; the repository still has no pinned
+  backend dependency manifest.
+- Chat and AI assistant frontend ESLint and `npm run build` passed.
 - Vite warned that browser data is stale and emitted one minified JS chunk over
   500 kB; neither blocked the build.
-- Backend checks/tests were not executable in the available Python environment
-  because Django was not installed. This is an environment/dependency-manifest
-  blocker, not a claim that backend code fails its own tests.
+- Python syntax compilation and migration application passed.
+- Django 5.2 `makemigrations --check` still reports two existing auto-index name
+  differences on `Conversation` and `Message`; no follow-up migration was
+  created for that unrelated drift.
 
 ## 12. Suggested next implementation order
 
-1. Stabilize the foundation: create a pinned backend dependency manifest,
-   document the supported local database, add a bootstrap command, then run
-   migrations/checks/tests in a clean environment.
-2. Finish the existing task vertical: decide whether task update/comments/
-   subtasks and Kanban are required next, then add matching routes, service
-   authorization, frontend clients, and tests.
-3. Add real-time delivery to chat (Phase 5): wire WebSockets via Channels + Redis
-   onto the existing REST-backed `Chats.jsx` and `chatStore.js`, reusing the
-   service-layer validation and adding reconnect/REST refetch fallback.
-4. Add collaborative documents as a separate versioned domain; do not overload
-   the generic `File` model to mean collaborative editing.
-5. Add AI behind an explicit backend boundary with provider configuration,
-   workspace file-access authorization, persistence/audit behavior, and tests;
-   then connect `AiAssistant.jsx`.
-6. Add analytics and GitHub integration only after the event/activity data and
-   real-time workflows are reliable.
+1. Stabilize backend setup: add a pinned dependency manifest, document the
+   supported local database, and run migrations/checks/tests in a clean
+   environment.
+2. Finish the task vertical, collaborative documents, analytics, and GitHub
+   integration as separate scoped work after the chat sequence.
 
 ## 13. Working conventions for the next AI/developer
 

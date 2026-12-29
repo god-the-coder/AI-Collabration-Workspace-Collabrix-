@@ -3,6 +3,7 @@ import logging
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.db.models import F, Q
 from rest_framework.renderers import JSONRenderer
 
 from apps.communications.models import ConversationParticipant, ConversationType
@@ -88,19 +89,32 @@ def broadcast_message_event(event_type, message):
 
 
 def get_peer_user_ids(user_id):
-    """Return user IDs sharing at least one conversation with `user_id`."""
-    conversation_ids = list(
+    """Return currently authorized users sharing a conversation with `user_id`."""
+    shared_conversations = (
         ConversationParticipant.objects
-        .filter(user_id=user_id)
-        .values_list("conversation_id", flat=True)
+        .filter(
+            user_id=user_id,
+            conversation__workspace__members__user_id=user_id,
+        )
+        .filter(
+            ~Q(conversation__conversation_type=ConversationType.PROJECT)
+            | Q(conversation__project__members__user_id=user_id)
+        )
+        .values("conversation_id")
     )
-    if not conversation_ids:
-        return set()
     return set(
         ConversationParticipant.objects
-        .filter(conversation_id__in=conversation_ids)
+        .filter(
+            conversation_id__in=shared_conversations,
+            conversation__workspace__members__user_id=F("user_id"),
+        )
+        .filter(
+            ~Q(conversation__conversation_type=ConversationType.PROJECT)
+            | Q(conversation__project__members__user_id=F("user_id"))
+        )
         .exclude(user_id=user_id)
         .values_list("user_id", flat=True)
+        .distinct()
     )
 
 
