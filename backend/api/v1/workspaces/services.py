@@ -14,10 +14,12 @@ from datetime import timedelta
 from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
+from smtplib import SMTPException
 import uuid
 from api.v1.notifications.services import NotificationService
 from api.v1.communications.lifecycle import ConversationLifecycleService
 from django.db.models import Count, Prefetch, Q, Subquery, OuterRef
+from rest_framework.exceptions import APIException
 
 
 
@@ -1695,6 +1697,15 @@ class WorkspaceMembersService:
 
 
 
+class InvitationEmailDeliveryError(APIException):
+    status_code = 503
+    default_detail = (
+        "The invitation could not be emailed. Check the SMTP configuration "
+        "and try again."
+    )
+    default_code = "invitation_email_unavailable"
+
+
 class InvitationService:
 
     # ============================================================
@@ -1712,44 +1723,52 @@ class InvitationService:
         if not recipient_email:
             return
 
-        frontend_url = getattr(
-            settings,
-            "FRONTEND_URL",
-            "http://localhost:3000"
-        )
+        if not settings.EMAIL_HOST_USER or not settings.EMAIL_HOST_PASSWORD:
+            raise InvitationEmailDeliveryError(
+                "Email delivery is not configured. Set EMAIL_HOST_USER and "
+                "EMAIL_HOST_PASSWORD to a Gmail address and app password."
+            )
 
+        frontend_url = settings.FRONTEND_URL
         accept_url = (
             f"{frontend_url.rstrip('/')}"
             f"/invitations/{invitation.token}/accept"
         )
-
-        subject = (
-            f"You’re invited to join {workspace.name}"
+        inviter_name = inviter.get_full_name().strip() or inviter.username
+        workspace_description = (
+            workspace.description.strip()
+            if workspace.description and workspace.description.strip()
+            else "No workspace description was provided."
         )
-
+        expiry = timezone.localtime(invitation.expires_at).strftime(
+            "%B %d, %Y at %I:%M %p %Z"
+        )
+        subject = f"{inviter_name} invited you to {workspace.name} on Collabrix"
         message = (
-            f"{inviter.username} invited you to join "
-            f"the workspace '{workspace.name}'.\n"
-            f"Accept the invitation here: {accept_url}"
+            f"Hello,\n\n"
+            f"{inviter_name} ({inviter.email}) invited you to join a workspace "
+            f"on Collabrix.\n\n"
+            f"Workspace: {workspace.name}\n"
+            f"Description: {workspace_description}\n"
+            f"Your role: {invitation.role.lower()}\n"
+            f"Invitation expires: {expiry}\n\n"
+            f"Accept the invitation: {accept_url}\n\n"
+            "If you weren't expecting this invitation, you can ignore this "
+            "email.\n"
         )
-
         try:
-            send_mail(
+            sent_count = send_mail(
                 subject=subject,
                 message=message,
-                from_email=getattr(
-                    settings,
-                    "DEFAULT_FROM_EMAIL",
-                    "no-reply@example.com"
-                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[recipient_email],
                 fail_silently=False,
             )
+        except (OSError, SMTPException, TimeoutError) as exc:
+            raise InvitationEmailDeliveryError() from exc
 
-        except Exception:
-            # Preserve existing behavior:
-            # email failure must not break invitation creation.
-            return
+        if sent_count != 1:
+            raise InvitationEmailDeliveryError()
 
 
     # ============================================================
@@ -2128,6 +2147,41 @@ class InvitationService:
         )
 
         return invitation.workspace
+
+
+    @staticmethod
+    @transaction.atomic
+    def accept_invitation_from_notification(user, notification_id):
+        notification = (
+            Notification.objects
+            .select_for_update()
+            .filter(
+                id=notification_id,
+                recipient=user,
+                notification_type=NotificationType.WORKSPACE_INVITATION,
+                target_type=NotificationTargetType.INVITATION,
+            )
+            .first()
+        )
+        if notification is None or notification.target_id is None:
+            raise NotFound("Workspace invitation notification not found.")
+
+        invitation = Invitation.objects.filter(
+            id=notification.target_id,
+            workspace_id=notification.workspace_id,
+        ).first()
+        if invitation is None:
+            raise NotFound("Invitation not found.")
+
+        workspace = InvitationService.accept_invitation(
+            user=user,
+            token=invitation.token,
+        )
+        if not notification.is_read:
+            notification.is_read = True
+            notification.read_at = timezone.now()
+            notification.save(update_fields=["is_read", "read_at"])
+        return workspace
 
 
     # ============================================================

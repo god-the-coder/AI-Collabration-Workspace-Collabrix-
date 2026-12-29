@@ -12,6 +12,7 @@ from .views import (
     WorkspaceDetailOverviewAPIView,
     InviteMemberAPIView,
     AcceptInvitationAPIView,
+    AcceptInvitationFromNotificationAPIView,
     RemoveMemberAPIView,
     ChangeMemberRoleAPIView,
     LeaveWorkspaceAPIView,
@@ -81,6 +82,11 @@ urlpatterns = [
         name="accept_invitation",
     ),
 
+    path(
+        "invitations/accept-from-notification/",
+        AcceptInvitationFromNotificationAPIView.as_view(),
+        name="accept_invitation_from_notification",
+    ),
 
     path(
         "<uuid:workspace_id>/members/<uuid:user_id>/",

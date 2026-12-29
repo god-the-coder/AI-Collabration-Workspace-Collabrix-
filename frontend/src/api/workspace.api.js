@@ -32,6 +32,12 @@ export const acceptInvitationWS = (token) => {
     return api.post(`v1/workspaces/invitations/${token}/accept/`);
 }
 
+export const acceptInvitationFromNotificationWS = (notificationId) => {
+    return api.post("v1/workspaces/invitations/accept-from-notification/", {
+        notification_id: notificationId,
+    });
+}
+
 export const removeMemberWS = (workspaceId, userId) => {
     return api.delete(`v1/workspaces/${workspaceId}/members/${userId}/`);
 }

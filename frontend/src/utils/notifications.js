@@ -44,6 +44,13 @@ export function mapNotification(n) {
     body: n.message,
     time: timeAgo(n.created_at),
     createdAt: n.created_at,
+    targetType: n.target_type,
+    targetId: n.target_id,
+    canAcceptWorkspaceInvitation:
+      n.notification_type === "WORKSPACE_INVITATION" &&
+      n.title === "Workspace Invitation" &&
+      n.target_type === "INVITATION" &&
+      Boolean(n.target_id),
     avatar: n.actor
       ? {
           initials: initialsFor(n.actor),

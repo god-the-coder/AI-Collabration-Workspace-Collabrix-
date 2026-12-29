@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   getNotifications,
   markNotificationRead,
@@ -7,6 +8,7 @@ import {
   clearAllNotifications,
 } from "../../api/notification.api";
 import { mapNotification } from "../../utils/notifications";
+import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 
 const NOTIF_TYPE_CONFIG = {
@@ -65,12 +67,15 @@ const FILTERS = [
 ];
 
 export default function Notifications() {
+  const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState("all");
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  const [acceptingInvitationId, setAcceptingInvitationId] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     fetchNotifications();
@@ -144,6 +149,30 @@ export default function Notifications() {
     }
   }
 
+  async function acceptInvitation(notif) {
+    setAcceptingInvitationId(notif.id);
+    setActionError(null);
+    try {
+      const response = await acceptInvitationFromNotificationWS(notif.id);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === notif.id ? { ...item, unread: false } : item
+        )
+      );
+      const workspaceId = response.data?.workspace?.id;
+      navigate(workspaceId ? `/workspaces/${workspaceId}` : "/workspaces");
+    } catch (err) {
+      console.error("Failed to accept workspace invitation", err);
+      setActionError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Failed to accept the workspace invitation."
+      );
+    } finally {
+      setAcceptingInvitationId(null);
+    }
+  }
+
   const unreadCount = items.filter((n) => n.unread).length;
   const visibleItems = filter === "unread" ? items.filter((n) => n.unread) : items;
 
@@ -192,6 +221,12 @@ export default function Notifications() {
         onConfirm={clearAll}
         onCancel={() => setShowClearConfirm(false)}
       />
+
+      {actionError && (
+        <p role="alert" className="mt-4 text-[13px] text-red-600 dark:text-red-400">
+          {actionError}
+        </p>
+      )}
 
       {/* Filter tabs */}
       <div className="mt-6 flex items-center gap-1.5 border-b border-zinc-200/70 dark:border-white/[0.06]">
@@ -243,7 +278,14 @@ export default function Notifications() {
         ) : (
           <div className="flex flex-col gap-2.5">
             {visibleItems.map((notif) => (
-              <NotificationRow key={notif.id} notif={notif} onRead={markOneRead} onDismiss={dismissOne} />
+              <NotificationRow
+                key={notif.id}
+                notif={notif}
+                onRead={markOneRead}
+                onDismiss={dismissOne}
+                onAcceptInvitation={acceptInvitation}
+                isAcceptingInvitation={acceptingInvitationId === notif.id}
+              />
             ))}
           </div>
         )}
@@ -252,7 +294,13 @@ export default function Notifications() {
   );
 }
 
-function NotificationRow({ notif, onRead, onDismiss }) {
+function NotificationRow({
+  notif,
+  onRead,
+  onDismiss,
+  onAcceptInvitation,
+  isAcceptingInvitation,
+}) {
   const cfg = NOTIF_TYPE_CONFIG[notif.type] || NOTIF_TYPE_CONFIG.mention;
 
   return (
@@ -324,6 +372,19 @@ function NotificationRow({ notif, onRead, onDismiss }) {
         <p className="mt-1.5 text-[11.5px] text-zinc-400 dark:text-zinc-600">
           {notif.time}
         </p>
+        {notif.canAcceptWorkspaceInvitation && (
+          <button
+            type="button"
+            disabled={isAcceptingInvitation}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAcceptInvitation(notif);
+            }}
+            className="mt-3 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isAcceptingInvitation ? "Accepting..." : "Accept invitation"}
+          </button>
+        )}
       </div>
 
       {/* Unread indicator */}
