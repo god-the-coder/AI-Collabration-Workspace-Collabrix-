@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(onboarding): add guided onboarding checklist, quick tour, and skip/resume state`.**
+  - Added `frontend/src/lib/onboarding.js` (`ONBOARDING_STEPS`, `readOnboardingState`, `writeOnboardingState`, `mergeAutoCompletedSteps`) with per-user persistence and automatic progress detection from existing projects/tasks.
+  - Added `frontend/src/components/onboarding/OnboardingGuide.jsx` using Phase 14 UI primitives (`Card`, `Badge`, `Button`, `Modal`) with a skippable/resumable checklist and "Quick Tour" walkthrough modal, wired into `frontend/src/pages/Dashboard/Dashboard.jsx`.
+  - Added `frontend/src/lib/onboarding.test.js` (`node --test`).
 - **2026-12-29 — `feat(nav): add command palette quick actions, keyboard chords, and recent history`.**
   - Added `frontend/src/lib/navigationHistory.js` (`recordRecentItem`, `getRecentItems`, `QUICK_NAV_COMMANDS`) and `frontend/src/hooks/useKeyboardShortcuts.js` (`g d`/`w`/`p`/`t`/`c`/`a`/`n`/`s` non-conflicting navigation chords mounted in `DashboardLayout.jsx`).
   - Upgraded `frontend/src/components/common/GlobalSearchModal.jsx` (`⌘K` / `Ctrl+K`) with Recent & Quick Navigation command palette items when search input is empty.

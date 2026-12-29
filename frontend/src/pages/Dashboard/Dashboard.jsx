@@ -6,6 +6,7 @@ import { useGlobalTasksQuery } from "../../hooks/queries/useTasksQuery";
 import { useMyActivityQuery } from "../../hooks/queries/useActivityQuery";
 import { useNotificationsQuery } from "../../hooks/queries/useNotificationsQuery";
 import { Skeleton } from "../../components/ui/Skeleton";
+import OnboardingGuide from "../../components/onboarding/OnboardingGuide";
 
 function formatRelativeTime(isoString) {
   if (!isoString) return "";
@@ -80,6 +81,13 @@ export default function Dashboard() {
         unreadNotifications={unreadCount}
         onGoTasks={() => navigate("/tasks")}
         onGoProjects={() => navigate("/projects")}
+      />
+
+      <OnboardingGuide
+        userId={user?.id}
+        hasProjects={projects.length > 0}
+        hasTasks={(taskOverview?.assigned_to_me ?? 0) > 0}
+        isLoading={isLoading}
       />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
