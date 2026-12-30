@@ -7,6 +7,8 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(search): apply category filter to empty-query command palette items`.**
+  - Updated `frontend/src/components/common/GlobalSearchModal.jsx` so switching category tabs (`All`, `Tasks`, `Projects`, `Workspaces`, `People`) filters recent/quick-navigation items and resets `activeIndex`.
 - **2026-12-30 — `feat(workspaces): wire live AI Workspace Summary to intelligence endpoint`.**
   - Replaced hardcoded `AI_INSIGHTS` and dead `#` link in `frontend/src/pages/Workspaces/WorkspaceOverview.jsx` with live `getWorkspaceIntelligenceSummary` data (narrative, task/overdue/unassigned counts, risks, recommendations, Refresh control, and `<NavLink to="/ai-assistant" state={{ workspaceId }}>`).
 - **2026-12-30 — `fix(ai): fall back to workspace projects/tasks/members and stop over-blocking real-time AI answers`.**

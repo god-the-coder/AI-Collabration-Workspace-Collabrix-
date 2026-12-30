@@ -83,13 +83,25 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
     if (query.trim()) {
       return flattenSearchResults(data?.results);
     }
-    const recent = getRecentItems(4);
+    const kindByCategory = {
+      tasks: "task",
+      projects: "project",
+      workspaces: "workspace",
+      users: "user",
+    };
+    const targetKind = kindByCategory[category];
+    const recent = getRecentItems(4).filter((r) => !targetKind || r.kind === targetKind);
     const seen = new Set(recent.map((r) => r.to));
-    return [
-      ...recent,
-      ...QUICK_NAV_COMMANDS.filter((c) => !seen.has(c.to)),
-    ];
-  }, [query, data, isOpen]);
+    const commands = QUICK_NAV_COMMANDS.filter((c) => {
+      if (seen.has(c.to)) return false;
+      if (category === "all") return true;
+      if (category === "tasks") return c.to === "/tasks";
+      if (category === "projects") return c.to === "/projects";
+      if (category === "workspaces") return c.to === "/workspaces";
+      return false;
+    });
+    return [...recent, ...commands];
+  }, [query, data, category]);
 
   const handleSelect = (item) => {
     if (!item?.to) return;
@@ -180,7 +192,10 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setCategory(cat.id)}
+                onClick={() => {
+                  setCategory(cat.id);
+                  setActiveIndex(0);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors ${
                   active
                     ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
@@ -205,6 +220,11 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
               <p className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                 Quick Navigation &amp; Recent
               </p>
+              {flatItems.length === 0 ? (
+                <p className="px-3 py-6 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
+                  Type to search {category === "users" ? "people" : category}...
+                </p>
+              ) : (
               <ul className="space-y-1">
                 {flatItems.map((item, idx) => {
                   const isSelected = idx === activeIndex;
@@ -238,6 +258,7 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
                   );
                 })}
               </ul>
+              )}
             </div>
           ) : isLoading ? (
             <div className="space-y-2 p-2">
