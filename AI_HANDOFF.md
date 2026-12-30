@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `feat(profiles): add /profile/:userId route and dual-mode Profile page (Phase 2)`.**
+  - Added `getMyProfile` and `getUserProfile(userId)` in `frontend/src/api/profile.api.js` and `queryKeys.profiles` in `frontend/src/lib/queryClient.js`.
+  - Added `<Route path="/profile/:userId" element={<Profile />} />` in `frontend/src/routes/AppRoute.jsx`.
+  - Updated `frontend/src/pages/Profile/Profile.jsx` to support viewing another user's profile via TanStack Query (`403`/`404` states, loading skeletons, Back button, shared workspace/project labels, bio & formatted `date_joined`, and `getMediaUrl` avatar rendering).
 - **2026-12-30 — `feat(profiles): add permission-scoped teammate profile endpoint (Phase 1)`.**
   - Added `GET /api/v1/profiles/<uuid:user_id>/` (`UserProfilePageAPIView`) in `backend/api/v1/profiles/urls.py` and `views.py`.
   - Added `ProfilePageService.get_user_profile_data` in `backend/api/v1/profiles/services.py` to enforce shared-workspace membership (`403` otherwise) and scope workspaces, projects, task counts, and recent activity strictly to resources shared with the viewer.

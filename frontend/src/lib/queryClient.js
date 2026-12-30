@@ -33,6 +33,10 @@ export const queryKeys = {
   activity: {
     me: (page = 1) => ["activity", "me", page],
   },
+  profiles: {
+    me: ["profiles", "me"],
+    detail: (userId) => ["profiles", String(userId)],
+  },
   ai: {
     intelligence: (workspaceId, projectId = null) => [
       "ai",
