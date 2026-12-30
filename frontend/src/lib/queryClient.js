@@ -25,6 +25,7 @@ export const queryKeys = {
     overview: (projectId) => ["projects", String(projectId), "overview"],
   },
   tasks: {
+    all: ["tasks"],
     global: ["tasks", "global"],
     detail: (taskId) => ["tasks", "detail", String(taskId)],
     comments: (taskId) => ["tasks", "comments", String(taskId)],

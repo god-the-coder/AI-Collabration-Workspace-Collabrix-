@@ -7,6 +7,8 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(realtime): replace invalid queryKeys.dashboard/tasks.all references in useRealtimeSync`.**
+  - Added `queryKeys.tasks.all` in `frontend/src/lib/queryClient.js` and replaced non-existent `queryKeys.dashboard.all` with `queryKeys.activity.me(1)` and `queryKeys.tasks.global` in `frontend/src/hooks/useRealtimeSync.js`.
 - **2026-12-30 — `fix(workspaces): persist and return workspace logo/avatar on workspace creation`.**
   - Updated `createWS` in `frontend/src/api/workspace.api.js` to send `multipart/form-data` when a `logo` `File` is attached, and updated `frontend/src/pages/Workspaces/CreateWorkspaceModal.jsx` to include the selected `logo`.
   - Updated `WorkspaceService.create_workspace` in `backend/api/v1/workspaces/services.py` to persist uploaded `logo` files and `CreateWorkspaceResponseSerializer` in `backend/api/v1/workspaces/serializers.py` to return the `logo` URL.

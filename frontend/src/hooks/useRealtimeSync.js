@@ -23,7 +23,8 @@ export function useRealtimeSync(userId) {
 
         if (type.startsWith("task.")) {
           queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-          queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+          queryClient.invalidateQueries({ queryKey: queryKeys.tasks.global });
+          queryClient.invalidateQueries({ queryKey: queryKeys.activity.me(1) });
           if (event.workspace_id) {
             queryClient.invalidateQueries({
               queryKey: queryKeys.workspaces.detail(event.workspace_id),
@@ -34,7 +35,7 @@ export function useRealtimeSync(userId) {
           window.dispatchEvent(new CustomEvent("collabrix:realtime", { detail: event }));
         } else if (type.startsWith("project.")) {
           queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
-          queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+          queryClient.invalidateQueries({ queryKey: queryKeys.activity.me(1) });
           if (event.workspace_id) {
             queryClient.invalidateQueries({
               queryKey: queryKeys.workspaces.detail(event.workspace_id),
@@ -48,8 +49,9 @@ export function useRealtimeSync(userId) {
       onReconnect: () => {
         // Reconcile any updates missed while disconnected.
         queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.tasks.global });
         queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.activity.me(1) });
         queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
       },
     });
