@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import useAuthStore from "../../store/authStore";
+import { getMediaUrl } from "../../utils/media";
 import {
   useNotificationMutations,
   useNotificationsQuery,
@@ -13,17 +14,19 @@ import { acceptInvitationFromNotificationWS } from "../../api/workspace.api";
 
 const GlobalSearchModal = lazy(() => import("./GlobalSearchModal"));
 
-/* =====================================================================
-   NOTIFICATIONS DATA
-   Owns its own data — does not depend on Dashboard constants.
-====================================================================== */
-
-const CURRENT_USER = {
-  name: "God Ninja",
-  initials: "GN",
-  email: "godninja@gmail.com",
-  role: "Developer",
-};
+function getUserInitials(user) {
+  const username = (user?.username || "").trim();
+  if (username) {
+    const parts = username.split(/[\s_.-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return username.slice(0, 2).toUpperCase();
+  }
+  const first = user?.first_name?.[0] || "";
+  const last = user?.last_name?.[0] || "";
+  return `${first}${last}`.toUpperCase() || "U";
+}
 
 const NOTIF_TYPE_CONFIG = {
   mention: {
@@ -83,6 +86,18 @@ const NOTIF_TYPE_CONFIG = {
 
 export default function Navbar({ mobileMenuOpen = false, onToggleMobileMenu }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const authUser = useAuthStore((state) => state.user);
+
+  const profileUser = {
+    name:
+      [authUser?.first_name, authUser?.last_name].filter(Boolean).join(" ") ||
+      authUser?.username ||
+      "User",
+    initials: getUserInitials(authUser),
+    email: authUser?.email || "",
+    role: authUser?.username ? `@${authUser.username}` : "Member",
+    avatarUrl: getMediaUrl(authUser?.avatar),
+  };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -165,7 +180,7 @@ export default function Navbar({ mobileMenuOpen = false, onToggleMobileMenu }) {
           <SettingsIcon />
         </NavbarButton> */}
 
-        <ProfileMenu user={CURRENT_USER} />
+        <ProfileMenu user={profileUser} />
       </div>
     </nav>
     <Suspense fallback={null}>
@@ -248,9 +263,17 @@ function ProfileMenu({ user }) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Open profile menu"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-[12px] font-bold text-white transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:focus-visible:ring-indigo-400/50"
+        className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-[12px] font-bold text-white transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:focus-visible:ring-indigo-400/50"
       >
-        {user.initials}
+        {user.avatarUrl ? (
+          <img
+            src={user.avatarUrl}
+            alt={user.name}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          user.initials
+        )}
       </button>
 
       {/* Mobile scrim */}
@@ -277,8 +300,16 @@ function ProfileMenu({ user }) {
 
         {/* User header */}
         <div className="flex items-center gap-3 px-4 py-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-indigo-500 to-violet-500 text-[15px] font-bold text-white dark:border-[#111218]">
-            {user.initials}
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-500 to-violet-500 text-[15px] font-bold text-white dark:border-[#111218]">
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              user.initials
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">

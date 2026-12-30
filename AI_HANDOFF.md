@@ -7,6 +7,8 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(navbar): replace static GN profile avatar with dynamic user initials and avatar`.**
+  - Replaced hardcoded `CURRENT_USER` in `frontend/src/components/common/Navbar.jsx` with `useAuthStore` user data, deriving initials from `username` (`getUserInitials`) and rendering the user's avatar image when present.
 - **2026-12-30 — `fix(search): apply category filter to empty-query command palette items`.**
   - Updated `frontend/src/components/common/GlobalSearchModal.jsx` so switching category tabs (`All`, `Tasks`, `Projects`, `Workspaces`, `People`) filters recent/quick-navigation items and resets `activeIndex`.
 - **2026-12-30 — `feat(workspaces): wire live AI Workspace Summary to intelligence endpoint`.**
