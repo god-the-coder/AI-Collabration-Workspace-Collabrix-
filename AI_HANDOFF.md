@@ -7,6 +7,9 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `feat(avatar): add clickable userId profile navigation to Avatar (Phase 3)`.**
+  - Added `getUserProfilePath(userId, currentUserId)` in `frontend/src/lib/profileRoute.js` with unit tests in `frontend/src/lib/profileRoute.test.js`.
+  - Updated `frontend/src/components/common/Avatar.jsx` to accept `userId`, `onClick`, and `stopPropagation` (default `true`), rendering an accessible `<Link>` to `/profile/:userId` (or `/profile` for self) with hover/focus-visible ring while keeping non-user avatars static.
 - **2026-12-30 — `feat(profiles): add /profile/:userId route and dual-mode Profile page (Phase 2)`.**
   - Added `getMyProfile` and `getUserProfile(userId)` in `frontend/src/api/profile.api.js` and `queryKeys.profiles` in `frontend/src/lib/queryClient.js`.
   - Added `<Route path="/profile/:userId" element={<Profile />} />` in `frontend/src/routes/AppRoute.jsx`.
