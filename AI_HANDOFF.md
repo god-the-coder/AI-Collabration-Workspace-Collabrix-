@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(workspaces): persist and return workspace logo/avatar on workspace creation`.**
+  - Updated `createWS` in `frontend/src/api/workspace.api.js` to send `multipart/form-data` when a `logo` `File` is attached, and updated `frontend/src/pages/Workspaces/CreateWorkspaceModal.jsx` to include the selected `logo`.
+  - Updated `WorkspaceService.create_workspace` in `backend/api/v1/workspaces/services.py` to persist uploaded `logo` files and `CreateWorkspaceResponseSerializer` in `backend/api/v1/workspaces/serializers.py` to return the `logo` URL.
+  - Added `test_create_workspace_with_logo_returns_logo_url` in `backend/api/v1/test_e2e_workflows.py`.
 - **2026-12-30 — `test(qa): add E2E workflow tests, structured logging, and fix RAG search import`.**
   - Fixed missing `VectorRetriever` import in `backend/api/v1/ai/views.py` uncovered by full-suite `KnowledgeSearchAPIView` testing.
   - Upgraded `backend/common/exceptions/handlers.py` (`collabrix.exceptions` unhandled exception logging) and `backend/common/middleware/request_logger.py` (`collabrix.requests` structured logging with `duration_ms` and `>= 500ms` slow-request warnings).

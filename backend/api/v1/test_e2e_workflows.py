@@ -98,3 +98,13 @@ class CollabrixEndToEndWorkflowTests(TransactionTestCase):
             notif_res = self.client.get("/api/v1/notifications/all/", {"page": 1, "page_size": 10})
             self.assertEqual(notif_res.status_code, 200)
             self.assertIn("pagination", notif_res.json())
+
+    def test_create_workspace_with_logo_returns_logo_url(self):
+        with override_settings(MEDIA_ROOT=self.media_dir, TESTING=True):
+            logo = SimpleUploadedFile("ws_logo.png", b"\x89PNG\r\n\x1a\n", content_type="image/png")
+            res = self.client.post(
+                "/api/v1/workspaces/create/",
+                {"name": "Branded Workspace", "description": "Has logo", "logo": logo},
+            )
+            self.assertEqual(res.status_code, 200, res.content)
+            self.assertTrue(res.json().get("logo"))

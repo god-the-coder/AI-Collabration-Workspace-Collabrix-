@@ -333,6 +333,26 @@ class WorkspaceService:
         description=validated_data.get("description", ""),
       )
 
+      logo_file = validated_data.get("logo")
+      if logo_file:
+        extension = (
+          logo_file.name.rsplit(".", 1)[-1]
+          if "." in logo_file.name
+          else ""
+        )
+        file = File.objects.create(
+          workspace=workspace,
+          uploaded_by=user,
+          original_name=logo_file.name,
+          file=logo_file,
+          mime_type=logo_file.content_type or "application/octet-stream",
+          file_type=FileType.IMAGE,
+          extension=extension,
+          file_size=logo_file.size,
+        )
+        workspace.logo = file
+        workspace.save(update_fields=["logo"])
+
       WorkspaceMember.objects.create(
         user=user,
         workspace=workspace,

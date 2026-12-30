@@ -182,6 +182,7 @@ class CreateWorkspaceResponseSerializer(
     owner = WorkspaceOwnerSerializer(
         read_only=True
     )
+    logo = serializers.SerializerMethodField()
 
     class Meta:
 
@@ -192,7 +193,13 @@ class CreateWorkspaceResponseSerializer(
             "name",
             "owner",
             "description",
+            "logo",
         ]
+
+    def get_logo(self, obj):
+        if obj.logo and obj.logo.file:
+            return obj.logo.file.url
+        return None
 
 
 # ============================================================

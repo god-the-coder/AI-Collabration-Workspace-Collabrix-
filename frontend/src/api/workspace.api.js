@@ -5,7 +5,22 @@ export const globalWS = () => {
 }
 
 export const createWS = (data) => {
-    return api.post("v1/workspaces/create/", data)
+    const hasFile = data?.logo instanceof File;
+
+    if (!hasFile) {
+        return api.post("v1/workspaces/create/", data);
+    }
+
+    const formData = new FormData();
+    Object.entries(data).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+            formData.append(key, value);
+        }
+    });
+
+    return api.post("v1/workspaces/create/", formData, {
+        headers: { "Content-Type": undefined },
+    });
 }
 
 export const localWS = (workspaceId) => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createWS } from "../../api/workspace.api";
 
 
@@ -45,8 +45,11 @@ export default function CreateWorkspaceModal({ onClose, onCreated }) {
                 name: name.trim(),
                 description: description.trim(),
             };
+            if (logo) {
+                data.logo = logo;
+            }
 
-            const response = await createWS(data);
+            await createWS(data);
 
             // console.log("Workspace created:", response.data);
 
