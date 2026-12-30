@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-29 — `feat(a11y): add mobile navigation drawer, skip link, focus-visible ring, and reduced-motion`.**
+  - Added `:focus-visible` indicator and `@media (prefers-reduced-motion: reduce)` rules in `frontend/src/index.css`.
+  - Added "Skip to main content" link (`#main-content`) and responsive `p-4 sm:p-6` main padding in `frontend/src/components/layout/DashboardLayout.jsx`.
+  - Added mobile navigation hamburger & mobile search trigger in `frontend/src/components/common/Navbar.jsx`, plus a slide-over mobile navigation drawer with Escape/backdrop dismissal in `frontend/src/components/common/Sidebar.jsx`.
 - **2026-12-29 — `feat(onboarding): add guided onboarding checklist, quick tour, and skip/resume state`.**
   - Added `frontend/src/lib/onboarding.js` (`ONBOARDING_STEPS`, `readOnboardingState`, `writeOnboardingState`, `mergeAutoCompletedSteps`) with per-user persistence and automatic progress detection from existing projects/tasks.
   - Added `frontend/src/components/onboarding/OnboardingGuide.jsx` using Phase 14 UI primitives (`Card`, `Badge`, `Button`, `Modal`) with a skippable/resumable checklist and "Quick Tour" walkthrough modal, wired into `frontend/src/pages/Dashboard/Dashboard.jsx`.

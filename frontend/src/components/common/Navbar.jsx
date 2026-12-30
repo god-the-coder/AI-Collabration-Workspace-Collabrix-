@@ -81,7 +81,7 @@ const NOTIF_TYPE_CONFIG = {
      user  { name, initials, email, role }
 ====================================================================== */
 
-export default function Navbar() {
+export default function Navbar({ mobileMenuOpen = false, onToggleMobileMenu }) {
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
@@ -97,9 +97,27 @@ export default function Navbar() {
 
   return (
     <>
-    <nav className="sticky top-0 z-50 flex h-14 shrink-0 items-center border-b border-zinc-200/70 bg-white/80 px-4 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/80 lg:px-6">
-      {/* Left — Logo */}
-      <div className="flex items-center gap-2.5">
+    <nav
+      aria-label="Top navigation"
+      className="sticky top-0 z-50 flex h-14 shrink-0 items-center border-b border-zinc-200/70 bg-white/80 px-3 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#111218]/80 sm:px-4 lg:px-6"
+    >
+      {/* Left — Mobile Menu + Logo */}
+      <div className="flex items-center gap-2">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            onClick={onToggleMobileMenu}
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-600 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06] md:hidden"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+        )}
         <CollabrixMark />
         <span className="text-[16px] font-semibold tracking-tight">Collabrix</span>
       </div>
@@ -126,6 +144,15 @@ export default function Navbar() {
 
       {/* Right — Actions */}
       <div className="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Open global search"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200 md:hidden"
+        >
+          <SearchIcon />
+        </button>
+
         <NavbarButton 
           aria-label="AI Assistant">
            <Link to={"/ai-assistant"}><SparkleIcon /></Link>

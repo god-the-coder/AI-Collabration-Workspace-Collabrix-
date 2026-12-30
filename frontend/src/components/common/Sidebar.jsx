@@ -23,7 +23,7 @@ const SIDEBAR_ITEMS = [
    SIDEBAR  — default export
 ====================================================================== */
 
-export default function Sidebar() {
+export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
   const [recentItems, setRecentItems] = useState(() => getRecentItems(4));
 
   useEffect(() => {
@@ -32,67 +32,118 @@ export default function Sidebar() {
     return () => window.removeEventListener("collabrix:recent-nav", syncRecent);
   }, []);
 
-  return (
-    <aside className="hidden w-56 shrink-0 border-r border-zinc-200/70 bg-white/50 backdrop-blur-sm dark:border-white/[0.06] dark:bg-[#111218]/50 md:block lg:w-60">
-      <div className="flex h-full flex-col px-3 py-4">
-        {/* Nav items */}
-        <div className="space-y-0.5">
-          {SIDEBAR_ITEMS.map((item) => (
-            <NavLink
-              to={item.path}
-              key={item.label}
-              onMouseEnter={() => prefetchRoute(item.path)}
-              onFocus={() => prefetchRoute(item.path)}
-              className={({ isActive }) =>
-                `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors ${
-                  isActive
-                    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/[0.1] dark:text-indigo-300"
-                    : "text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span className={isActive ? "text-indigo-600 dark:text-indigo-400" : ""}>
-                    <SidebarIcon name={item.icon} />
-                  </span>
-                  <span className="truncate">{item.label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </div>
+  useEffect(() => {
+    if (!mobileOpen || !onCloseMobile) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") onCloseMobile();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
-        {/* Recent quick jumps */}
-        {recentItems.length > 0 && (
-          <div className="mt-auto border-t border-zinc-200/60 pt-3 dark:border-white/[0.06]">
-            <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-              Recent
-            </p>
-            <div className="space-y-0.5">
-              {recentItems.map((recent) => (
-                <NavLink
-                  key={recent.id}
-                  to={recent.to}
-                  className={({ isActive }) =>
-                    `flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
-                      isActive
-                        ? "bg-indigo-50/70 font-medium text-indigo-700 dark:bg-indigo-500/[0.08] dark:text-indigo-300"
-                        : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
-                    }`
-                  }
-                >
-                  <span className="truncate">{recent.title}</span>
-                  <span className="shrink-0 text-[10px] uppercase text-zinc-400 dark:text-zinc-500">
-                    {recent.kind}
-                  </span>
-                </NavLink>
-              ))}
-            </div>
+  const navContent = (onNavigate) => (
+    <div className="flex h-full flex-col px-3 py-4">
+      <nav aria-label="Primary navigation" className="space-y-0.5">
+        {SIDEBAR_ITEMS.map((item) => (
+          <NavLink
+            to={item.path}
+            key={item.label}
+            onClick={onNavigate}
+            onMouseEnter={() => prefetchRoute(item.path)}
+            onFocus={() => prefetchRoute(item.path)}
+            className={({ isActive }) =>
+              `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors ${
+                isActive
+                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/[0.1] dark:text-indigo-300"
+                  : "text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span className={isActive ? "text-indigo-600 dark:text-indigo-400" : ""}>
+                  <SidebarIcon name={item.icon} />
+                </span>
+                <span className="truncate">{item.label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      {recentItems.length > 0 && (
+        <div className="mt-auto border-t border-zinc-200/60 pt-3 dark:border-white/[0.06]">
+          <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+            Recent
+          </p>
+          <div className="space-y-0.5">
+            {recentItems.map((recent) => (
+              <NavLink
+                key={recent.id}
+                to={recent.to}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
+                    isActive
+                      ? "bg-indigo-50/70 font-medium text-indigo-700 dark:bg-indigo-500/[0.08] dark:text-indigo-300"
+                      : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-200"
+                  }`
+                }
+              >
+                <span className="truncate">{recent.title}</span>
+                <span className="shrink-0 text-[10px] uppercase text-zinc-400 dark:text-zinc-500">
+                  {recent.kind}
+                </span>
+              </NavLink>
+            ))}
           </div>
-        )}
-      </div>
-    </aside>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside className="hidden w-56 shrink-0 border-r border-zinc-200/70 bg-white/50 backdrop-blur-sm dark:border-white/[0.06] dark:bg-[#111218]/50 md:block lg:w-60">
+        {navContent(undefined)}
+      </aside>
+
+      {/* Mobile slide-over drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            aria-hidden="true"
+            onClick={onCloseMobile}
+            className="fixed inset-0 bg-zinc-900/40 backdrop-blur-sm dark:bg-black/60"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            className="relative z-10 flex h-full w-64 flex-col border-r border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#111218]"
+          >
+            <div className="flex h-14 items-center justify-between border-b border-zinc-200/70 px-4 dark:border-white/[0.06]">
+              <span className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+                Menu
+              </span>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">{navContent(onCloseMobile)}</div>
+          </aside>
+        </div>
+      )}
+    </>
   );
 }
 
