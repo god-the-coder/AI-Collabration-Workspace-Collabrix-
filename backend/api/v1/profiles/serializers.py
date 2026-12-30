@@ -13,6 +13,8 @@ class ProfileSerializer(serializers.ModelSerializer):
         fields=[
             'id',
             'username',
+            'first_name',
+            'last_name',
             'email',
             'bio',
             'avatar',
@@ -23,15 +25,34 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     
     def get_avatar(self, obj):
-        if obj.avatar:
+        if obj.avatar and obj.avatar.file:
             return obj.avatar.file.url
         return None
     
     def get_initials(self, obj):
         first = obj.first_name[:1].upper() if obj.first_name else ""
         last = obj.last_name[:1].upper() if obj.last_name else ""
+        if first or last:
+            return f"{first}{last}"
+        return (obj.username[:2] or "U").upper()
 
-        return f"{first}{last}"
+
+class TeammateProfileSerializer(ProfileSerializer):
+    """Profile fields safe to expose to teammates sharing a workspace."""
+
+    class Meta:
+        model = UserModel
+        fields = [
+            'id',
+            'username',
+            'first_name',
+            'last_name',
+            'email',
+            'bio',
+            'avatar',
+            'initials',
+            'date_joined',
+        ]
 
 
 

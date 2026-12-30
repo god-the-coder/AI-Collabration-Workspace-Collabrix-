@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `feat(profiles): add permission-scoped teammate profile endpoint (Phase 1)`.**
+  - Added `GET /api/v1/profiles/<uuid:user_id>/` (`UserProfilePageAPIView`) in `backend/api/v1/profiles/urls.py` and `views.py`.
+  - Added `ProfilePageService.get_user_profile_data` in `backend/api/v1/profiles/services.py` to enforce shared-workspace membership (`403` otherwise) and scope workspaces, projects, task counts, and recent activity strictly to resources shared with the viewer.
+  - Added `TeammateProfileSerializer` in `backend/api/v1/profiles/serializers.py` and unit tests in `backend/api/v1/profiles/tests.py` (`5/5` passing).
 - **2026-12-30 — `fix(navbar): replace static GN profile avatar with dynamic user initials and avatar`.**
   - Replaced hardcoded `CURRENT_USER` in `frontend/src/components/common/Navbar.jsx` with `useAuthStore` user data, deriving initials from `username` (`getUserInitials`) and rendering the user's avatar image when present.
 - **2026-12-30 — `fix(search): apply category filter to empty-query command palette items`.**
