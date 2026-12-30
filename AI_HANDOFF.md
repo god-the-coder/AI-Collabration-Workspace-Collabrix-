@@ -7,6 +7,9 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(nav): wire clickable breadcrumb links in WorkSpaceLayout and Tasks`.**
+  - Replaced static `<span>` breadcrumbs in `frontend/src/components/layout/WorkSpaceLayout.jsx` with accessible `<Link>` elements to `/workspaces` and `/workspaces/:workspaceId`.
+  - Preserved `workspaceId` / `projectId` in `frontend/src/pages/Tasks/Tasks.jsx` and wired clickable `<Link>` badges (with `e.stopPropagation()`) to `/workspaces/:workspaceId` and `/projects/:projectId`.
 - **2026-12-30 — `fix(realtime): replace invalid queryKeys.dashboard/tasks.all references in useRealtimeSync`.**
   - Added `queryKeys.tasks.all` in `frontend/src/lib/queryClient.js` and replaced non-existent `queryKeys.dashboard.all` with `queryKeys.activity.me(1)` and `queryKeys.tasks.global` in `frontend/src/hooks/useRealtimeSync.js`.
 - **2026-12-30 — `fix(workspaces): persist and return workspace logo/avatar on workspace creation`.**

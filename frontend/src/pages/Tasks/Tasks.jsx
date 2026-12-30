@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   useGlobalTasksQuery,
   useInvalidateTasks,
@@ -308,7 +309,9 @@ const mapTaskToUI = (task) => {
     name: task.title,
     description: task.description || "",
 
+    workspaceId: task.workspace?.id || null,
     workspace: task.workspace?.name || "Workspace",
+    projectId: task.project?.id || null,
     project: task.project?.name || "No Project",
 
     priority: priorityMap[task.priority] || "medium",
@@ -666,9 +669,19 @@ function TaskCard({ task, onClick }) {
       {/* ── Row 3: Workspace → Project · Priority ── */}
       <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
         {/* Workspace */}
-        <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${wsBadge}`}>
-          {task.workspace}
-        </span>
+        {task.workspaceId ? (
+          <Link
+            to={`/workspaces/${task.workspaceId}`}
+            onClick={(e) => e.stopPropagation()}
+            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80 ${wsBadge}`}
+          >
+            {task.workspace}
+          </Link>
+        ) : (
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${wsBadge}`}>
+            {task.workspace}
+          </span>
+        )}
 
         {/* Chevron separator */}
         <svg
@@ -680,9 +693,19 @@ function TaskCard({ task, onClick }) {
         </svg>
 
         {/* Project */}
-        <span className="rounded-md bg-zinc-100/80 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-400">
-          {task.project}
-        </span>
+        {task.projectId ? (
+          <Link
+            to={`/projects/${task.projectId}`}
+            onClick={(e) => e.stopPropagation()}
+            className="rounded-md bg-zinc-100/80 px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-white/[0.06] dark:text-zinc-400 dark:hover:bg-white/[0.12] dark:hover:text-zinc-200"
+          >
+            {task.project}
+          </Link>
+        ) : (
+          <span className="rounded-md bg-zinc-100/80 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-400">
+            {task.project}
+          </span>
+        )}
 
         <span className="text-zinc-300 dark:text-zinc-600">·</span>
 

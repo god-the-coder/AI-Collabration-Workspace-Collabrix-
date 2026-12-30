@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useParams } from 'react-router-dom';
 import {
   UserPlus,
@@ -97,15 +97,27 @@ export default function WorkspaceLayout() {
 
 function Breadcrumb({workspace}) {
   return (
-    <div className="mb-4 flex items-center gap-1.5 text-[12.5px]">
-      <span className="cursor-pointer font-medium text-zinc-400 transition-colors hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300">
+    <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-[12.5px]">
+      <Link
+        to="/workspaces"
+        className="font-medium text-zinc-400 transition-colors hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
+      >
         Workspaces
-      </span>
+      </Link>
       <ChevronRight size={13} className="text-zinc-300 dark:text-zinc-600" />
-      <span className="font-medium text-zinc-600 dark:text-zinc-300">
-        {workspace?.name}
-      </span>
-    </div>
+      {workspace?.id ? (
+        <Link
+          to={`/workspaces/${workspace.id}`}
+          className="font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100"
+        >
+          {workspace.name}
+        </Link>
+      ) : (
+        <span className="font-medium text-zinc-600 dark:text-zinc-300">
+          {workspace?.name}
+        </span>
+      )}
+    </nav>
   );
 }
 
