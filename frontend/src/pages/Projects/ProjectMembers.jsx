@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import AddProjectMembersModal from './AddProjectMembersModal';
 import { projectMembers } from '../../api/project.api';
 import { useParams } from 'react-router-dom';
+import Avatar from '../../components/common/Avatar';
 
 /* ======================================================================
    ProjectMembers.jsx
@@ -179,17 +180,14 @@ function MemberCard({ member }) {
 
       {/* Identity */}
       <div className="flex flex-col items-center pt-1 text-center">
-        {avatarSrc ? (
-          <img
-            src={avatarSrc}
-            alt={member.username}
-            className="h-16 w-16 rounded-full object-cover"
-          />
-        ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-500 text-[18px] font-bold text-white">
-            {member.initials}
-          </div>
-        )}
+        <Avatar
+          src={avatarSrc}
+          initials={member.initials}
+          name={member.username}
+          userId={member.id}
+          size="lg"
+          rounded="rounded-full"
+        />
         <p className="mt-3 text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
           {member.handle ?? `@${member.username}`}
         </p>

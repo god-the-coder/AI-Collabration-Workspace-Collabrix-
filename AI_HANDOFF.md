@@ -7,6 +7,8 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `feat(profiles): wire clickable user avatars across members, tasks, comments, and chat (Phase 4)`.**
+  - Wired `<Avatar userId={...} />` / `getUserProfilePath` links (with `stopPropagation`) in `WorkspaceMembers.jsx`, `ProjectMembers.jsx`, `AddProjectMembersModal.jsx`, `ProjectTasks.jsx`, `Tasks.jsx`, `TaskDetailsDrawer.jsx` (assignee & comments), and `Chats.jsx` (message sender).
 - **2026-12-30 — `feat(avatar): add clickable userId profile navigation to Avatar (Phase 3)`.**
   - Added `getUserProfilePath(userId, currentUserId)` in `frontend/src/lib/profileRoute.js` with unit tests in `frontend/src/lib/profileRoute.test.js`.
   - Updated `frontend/src/components/common/Avatar.jsx` to accept `userId`, `onClick`, and `stopPropagation` (default `true`), rendering an accessible `<Link>` to `/profile/:userId` (or `/profile` for self) with hover/focus-visible ring while keeping non-user avatars static.

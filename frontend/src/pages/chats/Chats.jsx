@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Avatar from '../../components/common/Avatar';
 import { getSharedRealtimeClient } from '../../api/chatSocket';
 import { searchConversationMessages } from '../../api/communication.api';
 import { membersWS } from '../../api/workspace.api';
@@ -1426,7 +1427,6 @@ function MessageBubble({
   const senderName = message.sender?.username || 'Unknown user';
   const initials = message.sender?.initials || senderName.slice(0, 2).toUpperCase();
   const avatarUrl = getMediaUrl(message.sender?.avatar);
-  const avatarColor = getAvatarColor(message.sender?.id || senderName);
   const time = formatMessageTime(message.created_at);
   const canEdit = isOwner && !message.is_deleted && isWithinEditWindow(message.created_at);
   const canDelete = isOwner && !message.is_deleted;
@@ -1437,19 +1437,14 @@ function MessageBubble({
 
   const avatar = (
     <div className="relative h-8 w-8 shrink-0">
-      {avatarUrl ? (
-        <img
-          src={avatarUrl}
-          alt={senderName}
-          className="h-8 w-8 rounded-full object-cover"
-        />
-      ) : (
-        <div
-          className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-bold text-white ${avatarColor}`}
-        >
-          {initials}
-        </div>
-      )}
+      <Avatar
+        src={avatarUrl}
+        initials={initials}
+        name={senderName}
+        userId={message.sender?.id}
+        size="sm"
+        rounded="rounded-full"
+      />
       {isOnline && (
         <span
           title="Online"

@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useOutletContext } from 'react-router-dom';
+import { Link, useParams, useOutletContext } from 'react-router-dom';
 
 import CreateTaskModal from '../Tasks/CreateTaskModal';
 import { projectTasks, getProjectMilestones } from '../../api/project.api';
+import useAuthStore from '../../store/authStore';
+import { getUserProfilePath } from '../../lib/profileRoute';
 
 
 
@@ -406,19 +408,38 @@ function TaskCard({ task }) {
         <div className="flex min-w-0 items-center gap-1.5">
           {task.assignee ? (
             <>
-              {task.assignee.avatar ? (
-                <img
-                  src={task.assignee.avatar}
-                  alt={task.assignee.name ?? ''}
-                  className="h-5 w-5 shrink-0 rounded-full object-cover"
-                />
-              ) : (
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white ${task.assignee.color}`}
-                >
-                  {task.assignee.initials ?? '?'}
-                </span>
-              )}
+              {(() => {
+                const avatarNode = task.assignee.avatar ? (
+                  <img
+                    src={task.assignee.avatar}
+                    alt={task.assignee.name ?? ''}
+                    className="h-5 w-5 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white ${task.assignee.color}`}
+                  >
+                    {task.assignee.initials ?? '?'}
+                  </span>
+                );
+                const profilePath = getUserProfilePath(
+                  task.assignee.id,
+                  useAuthStore.getState().user?.id
+                );
+                return profilePath ? (
+                  <Link
+                    to={profilePath}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`View ${task.assignee.name ?? 'user'}'s profile`}
+                    title={`View ${task.assignee.name ?? 'user'}'s profile`}
+                    className="inline-flex shrink-0 rounded-full transition-all hover:ring-2 hover:ring-indigo-500/40"
+                  >
+                    {avatarNode}
+                  </Link>
+                ) : (
+                  avatarNode
+                );
+              })()}
               <span className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400">
                 {task.assignee.name ?? 'Unknown'}
               </span>

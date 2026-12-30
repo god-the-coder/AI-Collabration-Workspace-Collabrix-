@@ -10,6 +10,7 @@ import {
   deleteTaskComment,
 } from '../../api/task.api';
 import useAuthStore from '../../store/authStore';
+import Avatar from '../../components/common/Avatar';
 import { getMediaUrl } from '../../utils/media';
 import { extractApiError } from '../../utils/apiError';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -886,9 +887,15 @@ function QuickProperties({ task, isEditing, editForm, onEditFormChange }) {
         label="Assignee"
       >
         <span className="flex items-center gap-1.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-violet-500 text-[8px] font-bold text-white">
-            {getInitials(task.assignee)}
-          </span>
+          <Avatar
+            src={task.assignee?.avatar}
+            initials={getInitials(task.assignee)}
+            name={getUserName(task.assignee)}
+            userId={task.assignee?.id}
+            size="sm"
+            rounded="rounded-full"
+            className="h-5 w-5 text-[8px]"
+          />
 
           <span className="text-[13px] text-zinc-700 dark:text-zinc-300">
             {getUserName(task.assignee)}
@@ -1203,17 +1210,14 @@ function CommentsTabContent({
 
         return (
           <div key={comment.id} className="group flex items-start gap-3">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={authorName}
-                className="h-8 w-8 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-[10px] font-bold text-white">
-                {initials}
-              </span>
-            )}
+            <Avatar
+              src={avatarUrl}
+              initials={initials}
+              name={authorName}
+              userId={comment.author?.id}
+              size="sm"
+              rounded="rounded-full"
+            />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">

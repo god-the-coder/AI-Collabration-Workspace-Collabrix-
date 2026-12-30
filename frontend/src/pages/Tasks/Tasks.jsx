@@ -1,5 +1,7 @@
 import { Suspense, lazy, useState } from "react";
 import { Link } from "react-router-dom";
+import useAuthStore from "../../store/authStore";
+import { getUserProfilePath } from "../../lib/profileRoute";
 import {
   useGlobalTasksQuery,
   useInvalidateTasks,
@@ -323,6 +325,8 @@ const mapTaskToUI = (task) => {
       task.created_by?.first_name ||
       task.created_by?.username ||
       "Unknown",
+
+    assignedById: task.created_by?.id ?? null,
 
     assignedInitials:
       task.created_by?.initials || "??",
@@ -734,9 +738,30 @@ function TaskCard({ task, onClick }) {
 
           {/* Assigned by */}
           <span className="flex items-center gap-1.5">
-            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white ${task.assignedColor}`}>
-              {task.assignedInitials}
-            </span>
+            {(() => {
+              const avatarBadge = (
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white ${task.assignedColor}`}>
+                  {task.assignedInitials}
+                </span>
+              );
+              const profilePath = getUserProfilePath(
+                task.assignedById,
+                useAuthStore.getState().user?.id
+              );
+              return profilePath ? (
+                <Link
+                  to={profilePath}
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label={`View ${task.assignedBy}'s profile`}
+                  title={`View ${task.assignedBy}'s profile`}
+                  className="inline-flex shrink-0 rounded-full transition-all hover:ring-2 hover:ring-indigo-500/40"
+                >
+                  {avatarBadge}
+                </Link>
+              ) : (
+                avatarBadge
+              );
+            })()}
             {task.assignedBy}
           </span>
         </div>

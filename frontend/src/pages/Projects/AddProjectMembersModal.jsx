@@ -347,6 +347,7 @@ function AlreadyAddedRow({ member }) {
           src={member.avatar}
           initials={member.initials}
           name={member.username}
+          userId={member.id}
           size="sm"
           rounded="rounded-full"
         />

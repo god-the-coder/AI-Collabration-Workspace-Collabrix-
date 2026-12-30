@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { membersWS, removeMemberWS, changeMemberRoleWS } from '../../api/workspace.api';
 import InviteWorkspaceMemberModal from './InviteWorkspaceMemberModal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Avatar from '../../components/common/Avatar';
 
 
 
@@ -379,7 +380,6 @@ function MemberRow({ member, isLast, workspaceId, onMemberChanged }) {
   const statusKey = (member.status || 'OFFLINE').toUpperCase();
   const status    = STATUS_CONFIG[statusKey] || STATUS_CONFIG.OFFLINE;
   const avatarUrl  = getMediaUrl(member.avatar);
-  const avatarColor = getAvatarColor(member.id);
   return (
     <tr
       className={`group transition-colors hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] ${
@@ -389,17 +389,14 @@ function MemberRow({ member, isLast, workspaceId, onMemberChanged }) {
       {/* Name + avatar */}
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white ${avatarColor}`}>
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={member.username}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              member.initials || '??'
-            )}
-          </div>
+          <Avatar
+            src={avatarUrl}
+            initials={member.initials || '??'}
+            name={member.username}
+            userId={member.user_id}
+            size="sm"
+            rounded="rounded-full"
+          />
           <span className="whitespace-nowrap text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
             {member.username || '—'}
             {member.is_current_user && (
