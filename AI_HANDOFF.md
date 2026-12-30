@@ -7,6 +7,10 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `fix(ai): fall back to workspace projects/tasks/members and stop over-blocking real-time AI answers`.**
+  - Updated `ContextRetriever.retrieve` in `backend/api/v1/ai/context/retriever.py` to fall back to fetching `projects`, `tasks`, and `members` whenever all keyword-selected sources return empty.
+  - Updated `BasicAIAssistant._is_context_insufficient` in `backend/api/v1/ai/assistant.py` so `GENERAL_QUESTION`, `ACTIVITY_SUMMARY`, `TEAM_WORKLOAD`, and `WORKSPACE_OVERVIEW` reach the live AI provider using workspace context instead of returning the static insufficient-data message.
+  - Added regression test `test_general_question_reaches_ai_provider_even_when_tasks_empty` in `backend/api/v1/ai/tests.py` (`42/42` passing).
 - **2026-12-30 — `fix(nav): wire clickable breadcrumb links in WorkSpaceLayout and Tasks`.**
   - Replaced static `<span>` breadcrumbs in `frontend/src/components/layout/WorkSpaceLayout.jsx` with accessible `<Link>` elements to `/workspaces` and `/workspaces/:workspaceId`.
   - Preserved `workspaceId` / `projectId` in `frontend/src/pages/Tasks/Tasks.jsx` and wired clickable `<Link>` badges (with `e.stopPropagation()`) to `/workspaces/:workspaceId` and `/projects/:projectId`.

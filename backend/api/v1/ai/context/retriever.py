@@ -109,10 +109,31 @@ class ContextRetriever(BaseContextRetriever):
                 [],
             )
 
+        members = ws_bundle.get("members", [])
+        if not any((members, projects, tasks, comments, activities, conversations)):
+            if not wants_projects:
+                projects = self._safe_call(
+                    "projects", lambda: ProjectRetriever.retrieve(scope, query), []
+                )
+            if not (wants_tasks or wants_comments):
+                task_bundle = self._safe_call(
+                    "tasks",
+                    lambda: TaskRetriever.retrieve(scope, query, include_comments=False),
+                    {"tasks": [], "comments": []},
+                )
+                tasks = task_bundle.get("tasks", [])
+            if not wants_members:
+                members_bundle = self._safe_call(
+                    "workspace_members",
+                    lambda: WorkspaceRetriever.retrieve(scope, query, include_members=True),
+                    {"members": []},
+                )
+                members = members_bundle.get("members", [])
+
         return {
             "user": user_items,
             "workspace": ws_bundle.get("workspace", []),
-            "members": ws_bundle.get("members", []),
+            "members": members,
             "projects": projects,
             "tasks": tasks,
             "comments": comments,

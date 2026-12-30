@@ -954,6 +954,39 @@ class Phase12EvaluationAndMonitoringTests(APITestCase):
         self.assertEqual(mock_gen.call_count, 1)
 
     @patch("api.v1.ai.services.ai_service.AIService.generate_response")
+    def test_general_question_reaches_ai_provider_even_when_tasks_empty(self, mock_gen):
+        self.task.delete()
+        self.proj.delete()
+        mock_gen.side_effect = [
+            ProviderResponse(
+                content=json.dumps(
+                    {
+                        "intent": "GENERAL_QUESTION",
+                        "confidence": 0.9,
+                        "entities": {},
+                        "needs_clarification": False,
+                    }
+                ),
+                provider_name="stub",
+                model_name="stub-model",
+            ),
+            ProviderResponse(
+                content="Your workspace currently has 1 member and no active projects yet.",
+                provider_name="stub",
+                model_name="stub-model",
+            ),
+        ]
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            self.url,
+            {"workspace_id": str(self.ws.id), "prompt": "What is in my workspace right now?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, drf_status.HTTP_200_OK)
+        self.assertIn("1 member", res.data["content"])
+        self.assertEqual(mock_gen.call_count, 2)
+
+    @patch("api.v1.ai.services.ai_service.AIService.generate_response")
     def test_provider_timeout_returns_504(self, mock_gen):
         mock_gen.side_effect = [
             ProviderResponse(

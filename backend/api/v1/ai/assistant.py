@@ -229,6 +229,9 @@ class BasicAIAssistant(BaseAIAssistant):
 
         counts = (context.get("metadata") or {}).get("item_counts") or {}
         total_items = sum(counts.values()) + len(document_chunks or [])
-        if total_items == 0 and intent != QueryIntent.WORKSPACE_OVERVIEW:
+        if total_items == 0 and intent in {
+            QueryIntent.TASK_QUERY,
+            QueryIntent.PROJECT_STATUS,
+        }:
             return True
         return False
