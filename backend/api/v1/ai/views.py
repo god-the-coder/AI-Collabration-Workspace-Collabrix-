@@ -16,7 +16,7 @@ from api.v1.ai.exceptions import (
 from api.v1.ai.intelligence import WorkspaceIntelligenceService
 from api.v1.ai.monitoring import ai_metrics
 from common.cache import cache_metrics
-from api.v1.ai.rag import DocumentIngestionService
+from api.v1.ai.rag import DocumentIngestionService, VectorRetriever
 from common.tasks import enqueue_task, register_task
 
 

@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `test(qa): add E2E workflow tests, structured logging, and fix RAG search import`.**
+  - Fixed missing `VectorRetriever` import in `backend/api/v1/ai/views.py` uncovered by full-suite `KnowledgeSearchAPIView` testing.
+  - Upgraded `backend/common/exceptions/handlers.py` (`collabrix.exceptions` unhandled exception logging) and `backend/common/middleware/request_logger.py` (`collabrix.requests` structured logging with `duration_ms` and `>= 500ms` slow-request warnings).
+  - Added end-to-end API workflow test in `backend/api/v1/test_e2e_workflows.py` covering workspace, project, task, comment, global search, file upload/download, and notification pagination.
+  - Verified full backend suite (`98/98` tests passing), full frontend unit suite (`13/13` tests passing), and Vite production build (`✓ built in 33.92s`).
 - **2026-12-29 — `feat(a11y): add mobile navigation drawer, skip link, focus-visible ring, and reduced-motion`.**
   - Added `:focus-visible` indicator and `@media (prefers-reduced-motion: reduce)` rules in `frontend/src/index.css`.
   - Added "Skip to main content" link (`#main-content`) and responsive `p-4 sm:p-6` main padding in `frontend/src/components/layout/DashboardLayout.jsx`.
