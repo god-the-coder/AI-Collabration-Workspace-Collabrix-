@@ -7,6 +7,8 @@
 
 ## Change log (AI implementation work)
 
+- **2026-12-30 — `test(profiles): verify teammate profile feature end-to-end (Phase 5)`.**
+  - Verified backend permission & scoping suite (`api.v1.profiles.tests`: `5/5` passing), frontend unit suite (`node --test src/lib/*.test.js`: `14/14` passing), ESLint on profile/avatar/route modules (`0` errors), and Vite production build (`✓ built in 8.76s`).
 - **2026-12-30 — `feat(profiles): wire clickable user avatars across members, tasks, comments, and chat (Phase 4)`.**
   - Wired `<Avatar userId={...} />` / `getUserProfilePath` links (with `stopPropagation`) in `WorkspaceMembers.jsx`, `ProjectMembers.jsx`, `AddProjectMembersModal.jsx`, `ProjectTasks.jsx`, `Tasks.jsx`, `TaskDetailsDrawer.jsx` (assignee & comments), and `Chats.jsx` (message sender).
 - **2026-12-30 — `feat(avatar): add clickable userId profile navigation to Avatar (Phase 3)`.**
