@@ -1188,8 +1188,39 @@ class WorkspaceMembersService:
             ),
             "members": WorkspaceMembersService.get_members_queryset(
                 workspace_id
-            )
+            ),
+            "pending_invitations": WorkspaceMembersService.get_pending_invitations(
+                workspace_id
+            ),
         }
+
+    @staticmethod
+    def get_pending_invitations(workspace_id):
+        invitations = list(
+            Invitation.objects.filter(
+                workspace_id=workspace_id,
+                status=InvitationStatus.PENDING,
+            )
+            .select_related("invited_by")
+            .order_by("-created_at")
+        )
+
+        if not invitations:
+            return []
+
+        email_filter = Q()
+        for inv in invitations:
+            email_filter |= Q(email__iexact=inv.email)
+
+        users_by_email = {
+            u.email.lower(): u
+            for u in UserModel.objects.select_related("avatar").filter(email_filter)
+        }
+
+        for inv in invitations:
+            inv.invited_user = users_by_email.get(inv.email.lower())
+
+        return invitations
 
     @staticmethod
     def get_summary(workspace_id):
@@ -1890,8 +1921,18 @@ class InvitationService:
                     "You don't have permission to invite members."
                 )
 
-        email = validated_data["email"]
+        email = validated_data["email"].strip()
         role = validated_data["role"]
+
+        # --------------------------------------------------------
+        # User existence check
+        # --------------------------------------------------------
+
+        target_user = UserModel.objects.filter(email__iexact=email).first()
+        if target_user is None:
+            raise ValidationError("User does not exist.")
+
+        email = target_user.email
 
         # --------------------------------------------------------
         # Existing member check
@@ -1901,7 +1942,7 @@ class InvitationService:
             WorkspaceMember.objects
             .filter(
                 workspace=workspace,
-                user__email=email,
+                user=target_user,
             )
             .exists()
         )

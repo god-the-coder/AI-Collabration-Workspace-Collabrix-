@@ -5,6 +5,7 @@ from apps.workspaces.models import (
     WorkspaceMember,
     WorkspaceRole,
     WorkspaceSetting,
+    Invitation,
 )
 
 from apps.accounts.models import UserModel
@@ -581,6 +582,69 @@ class ChangeMemberRoleSerializer(
 # ============================================================
 # Member role response
 # ============================================================
+
+class PendingInvitationSerializer(serializers.ModelSerializer):
+    user_id = serializers.SerializerMethodField()
+    username = serializers.SerializerMethodField()
+    first_name = serializers.SerializerMethodField()
+    last_name = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
+    initials = serializers.SerializerMethodField()
+    invited_by = serializers.CharField(
+        source="invited_by.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Invitation
+        fields = [
+            "id",
+            "user_id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "avatar",
+            "initials",
+            "role",
+            "status",
+            "created_at",
+            "expires_at",
+            "invited_by",
+        ]
+
+    def get_user_id(self, obj):
+        user = getattr(obj, "invited_user", None)
+        return str(user.id) if user else None
+
+    def get_username(self, obj):
+        user = getattr(obj, "invited_user", None)
+        return user.username if user else None
+
+    def get_first_name(self, obj):
+        user = getattr(obj, "invited_user", None)
+        return user.first_name if user else ""
+
+    def get_last_name(self, obj):
+        user = getattr(obj, "invited_user", None)
+        return user.last_name if user else ""
+
+    def get_avatar(self, obj):
+        user = getattr(obj, "invited_user", None)
+        if user and user.avatar and user.avatar.file:
+            return user.avatar.file.url
+        return None
+
+    def get_initials(self, obj):
+        user = getattr(obj, "invited_user", None)
+        if user:
+            words = (user.username or "").split()
+            if len(words) >= 2:
+                return (words[0][0] + words[1][0]).upper()
+            if user.username:
+                return user.username[:2].upper()
+        return (obj.email[:2] or "??").upper()
+
 
 class MemberRoleResponseSerializer(
     serializers.ModelSerializer

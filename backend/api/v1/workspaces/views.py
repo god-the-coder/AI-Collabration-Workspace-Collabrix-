@@ -14,6 +14,7 @@ from .services import (
 
 from .serializers import (
     WorkspaceMemberSerializer,
+    PendingInvitationSerializer,
     WorkspaceOverviewAndProjectsSerializer,
     WorkspaceLayoutSerializer,
     WorkspaceListSerializer,
@@ -243,7 +244,12 @@ class WorkspaceDetailMembersAPIView(APIView):
                             "request": request
                         }
                     ).data
-                )
+                ),
+                "pending_invitations": PendingInvitationSerializer(
+                    result["pending_invitations"],
+                    many=True,
+                    context={"request": request},
+                ).data,
             })
 
         except Exception as e:

@@ -7,6 +7,11 @@
 
 ## Change log (AI implementation work)
 
+- **2027-01-01 — `fix(workspaces): return pending invitation user details and validate invited user exists`.**
+  - Updated `InvitationService.invite_member` in `backend/api/v1/workspaces/services.py` to require an existing `UserModel` matching the invited email (`ValidationError("User does not exist.")` when absent).
+  - Updated `WorkspaceMembersService.get_members_data`, `PendingInvitationSerializer`, and `WorkspaceDetailMembersAPIView` to include `pending_invitations` with `user_id`, `username`, `first_name`, `last_name`, `email`, `avatar`, `initials`, `role`, and timestamps.
+  - Updated `frontend/src/pages/Workspaces/WorkspaceMembers.jsx` so both the `Pending` filter tab and the `Pending Invitations` section render pending invites with the user's name and clickable `<Avatar />`.
+  - Added tests in `backend/api/v1/workspaces/tests.py` (`2/2` passing).
 - **2026-12-30 — `test(profiles): verify teammate profile feature end-to-end (Phase 5)`.**
   - Verified backend permission & scoping suite (`api.v1.profiles.tests`: `5/5` passing), frontend unit suite (`node --test src/lib/*.test.js`: `14/14` passing), ESLint on profile/avatar/route modules (`0` errors), and Vite production build (`✓ built in 8.76s`).
 - **2026-12-30 — `feat(profiles): wire clickable user avatars across members, tasks, comments, and chat (Phase 4)`.**

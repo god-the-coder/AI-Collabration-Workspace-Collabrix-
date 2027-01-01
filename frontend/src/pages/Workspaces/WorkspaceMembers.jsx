@@ -67,19 +67,21 @@ const getAvatarColor = (id) => {
 export default function WorkspaceMembers() {
   const { workspaceId } = useParams();
   const [isInviteOpen, setIsInviteOpen] = useState(false);
-  const [summary, setSummary]           = useState(null);
-  const [members, setMembers]           = useState([]);
-  const [isLoading, setIsLoading]       = useState(true);
-  const [error, setError]               = useState(null);
-  const [search, setSearch]             = useState('');
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [summary, setSummary]               = useState(null);
+  const [members, setMembers]               = useState([]);
+  const [pendingInvites, setPendingInvites] = useState([]);
+  const [isLoading, setIsLoading]           = useState(true);
+  const [error, setError]                   = useState(null);
+  const [search, setSearch]                 = useState('');
+  const [activeFilter, setActiveFilter]     = useState('All');
   const fetchMembers = async () => {
     setIsLoading(true);
     setError(null);
     try {
       const response = await membersWS(workspaceId);
       setSummary(response.data.summary);
-      setMembers(response.data.members);
+      setMembers(response.data.members || []);
+      setPendingInvites(response.data.pending_invitations || []);
     } catch (err) {
       console.error('WorkspaceMembers fetch error:', err);
       setError(
@@ -102,8 +104,6 @@ export default function WorkspaceMembers() {
     const q = search.trim().toLowerCase();
     // Role filter
     if (activeFilter === 'Pending') {
-      // Backend members endpoint doesn't return pending invites —
-      // "Pending" filter shows nothing (no fabricated data)
       return false;
     }
     if (activeFilter !== 'All') {
@@ -117,6 +117,15 @@ export default function WorkspaceMembers() {
       return nameMatch || emailMatch;
     }
     return true;
+  });
+
+  const filteredPendingInvites = pendingInvites.filter((inv) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const nameMatch = (inv.username || '').toLowerCase().includes(q);
+    const fullName = [inv.first_name, inv.last_name].filter(Boolean).join(' ').toLowerCase();
+    const emailMatch = (inv.email || '').toLowerCase().includes(q);
+    return nameMatch || fullName.includes(q) || emailMatch;
   });
   // ── Derived stats ─────────────────────────────────────────────────────
   const STATS = [
@@ -166,19 +175,24 @@ export default function WorkspaceMembers() {
           onFilterChange={setActiveFilter}
         />
         <div className="mt-4">
-          <MembersTable
-            members={filteredMembers}
-            isLoading={isLoading}
-            error={error}
-            workspaceId={workspaceId}
-            onMemberChanged={fetchMembers}
-          />
+          {activeFilter === 'Pending' ? (
+            <PendingInvitationsTable
+              invites={filteredPendingInvites}
+              isLoading={isLoading}
+              error={error}
+            />
+          ) : (
+            <MembersTable
+              members={filteredMembers}
+              isLoading={isLoading}
+              error={error}
+              workspaceId={workspaceId}
+              onMemberChanged={fetchMembers}
+            />
+          )}
         </div>
       </section>
-      {/* Pending Invitations section — backend members endpoint does not
-          return pending invites, so we show an informational empty state
-          rather than fabricated data. */}
-      <PendingInvitations />
+      <PendingInvitations pendingInvites={pendingInvites} isLoading={isLoading} />
       {isInviteOpen && (
         <InviteWorkspaceMemberModal
           workspaceId={workspaceId}
@@ -605,26 +619,107 @@ function RowMenu({ member, workspaceId, onMemberChanged }) {
   );
 }
 // ─── PENDING INVITATIONS ────────────────────────────────────────────────────
-// The GET /api/v1/workspaces/<id>/members/ endpoint does not return pending
-// invites. The summary.pending_invites count is shown in the stats card.
-// The list section shows an informational empty state instead of fabricated data.
-function PendingInvitations() {
+function PendingInvitationsTable({ invites, isLoading, error }) {
+  if (isLoading) {
+    return (
+      <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 p-4 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+        <div className="space-y-3">
+          {[1, 2].map((n) => (
+            <div key={n} className="h-10 w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-white/[0.06]" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="flex items-center justify-center rounded-2xl border border-red-200/70 bg-red-50/50 py-12 dark:border-red-500/10 dark:bg-red-500/5">
+        <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p>
+      </div>
+    );
+  }
+  if (!invites || invites.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200/70 bg-white/70 py-14 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+        <MailIcon />
+        <p className="mt-1 text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+          No pending invitations
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
+      <div className="divide-y divide-zinc-100 dark:divide-white/[0.04]">
+        {invites.map((inv) => {
+          const fullName = [inv.first_name, inv.last_name].filter(Boolean).join(' ').trim();
+          const displayName = fullName || inv.username || inv.email;
+          const roleKey = normalizeRole(inv.role);
+          const role = ROLE_CONFIG[roleKey] || ROLE_CONFIG.MEMBER;
+          return (
+            <div
+              key={inv.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar
+                  src={inv.avatar}
+                  initials={inv.initials || '??'}
+                  name={displayName}
+                  userId={inv.user_id}
+                  size="sm"
+                  rounded="rounded-full"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-[12px] text-zinc-500 dark:text-zinc-400">
+                    {inv.email}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${role.bg} ${role.text}`}>
+                  {role.label}
+                </span>
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  Pending
+                </span>
+                <span className="text-[12px] text-zinc-400 dark:text-zinc-500">
+                  Sent {formatDate(inv.created_at)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PendingInvitations({ pendingInvites = [], isLoading }) {
   return (
     <section>
       <h2 className="mb-4 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
         Pending Invitations
       </h2>
-      <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
-        <div className="flex flex-col items-center justify-center gap-2 py-10">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-400 dark:bg-white/[0.06] dark:text-zinc-500">
-            <MailIcon />
+      {pendingInvites.length === 0 && !isLoading ? (
+        <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white/70 backdrop-blur-sm dark:border-white/[0.06] dark:bg-white/[0.025]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-zinc-900/[0.04] to-transparent dark:via-white/[0.06]" />
+          <div className="flex flex-col items-center justify-center gap-2 py-10">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-400 dark:bg-white/[0.06] dark:text-zinc-500">
+              <MailIcon />
+            </div>
+            <p className="text-[13px] text-zinc-400 dark:text-zinc-500">
+              No pending invitations.
+            </p>
           </div>
-          <p className="text-[13px] text-zinc-400 dark:text-zinc-500">
-            Pending invitation details are not available here.
-          </p>
         </div>
-      </div>
+      ) : (
+        <PendingInvitationsTable invites={pendingInvites} isLoading={isLoading} error={null} />
+      )}
     </section>
   );
 }
