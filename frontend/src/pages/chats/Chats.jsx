@@ -1476,7 +1476,7 @@ function MessageBubble({
   }
 
   return (
-    <div className="group flex items-start gap-3">
+    <div className={`group flex items-start gap-3 ${message._optimistic ? 'opacity-70' : ''}`}>
       {avatar}
 
       <div className="min-w-0 flex-1">
@@ -1485,7 +1485,7 @@ function MessageBubble({
             {senderName}
           </span>
           <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-            {time}
+            {message._optimistic ? 'Sending...' : time}
           </span>
           {message.is_edited && (
             <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
@@ -1498,7 +1498,7 @@ function MessageBubble({
             </span>
           )}
 
-          {!isEditing && (
+          {!isEditing && !message._optimistic && (
             <div
               className={`ml-auto flex items-center gap-0.5 transition-opacity ${
                 pickerOpen
@@ -1758,13 +1758,17 @@ function Composer({ isSending, onSend, onValidationError, onTypingChange }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmed = draft.trim();
-    if ((!trimmed && files.length === 0) || isSending) return;
+    if (!trimmed && files.length === 0) return;
 
+    const pendingFiles = [...files];
     stopTyping();
-    const ok = await onSend(trimmed, files);
-    if (ok) {
-      setDraft('');
-      setFiles([]);
+    setDraft('');
+    setFiles([]);
+
+    const ok = await onSend(trimmed, pendingFiles);
+    if (!ok) {
+      setDraft((current) => current || trimmed);
+      setFiles((current) => (current.length > 0 ? current : pendingFiles));
     }
   };
 
@@ -1824,24 +1828,16 @@ function Composer({ isSending, onSend, onValidationError, onTypingChange }) {
           placeholder="Type a message..."
           aria-label="Type a message"
           maxLength={4000}
-          disabled={isSending}
           className="h-10 flex-1 rounded-xl border border-zinc-200 bg-zinc-100/60 px-3.5 text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:ring-indigo-400/30"
         />
 
         <button
           type="submit"
           aria-label="Send message"
-          disabled={isSending || (!draft.trim() && files.length === 0)}
+          disabled={!draft.trim() && files.length === 0}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-[0_2px_8px_-2px_rgba(79,70,229,0.4)] transition-all hover:-translate-y-px hover:shadow-[0_4px_14px_-2px_rgba(79,70,229,0.5)] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 dark:from-indigo-500 dark:to-violet-500"
         >
-          {isSending ? (
-            <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-            </svg>
-          ) : (
-            <SendIcon />
-          )}
+          <SendIcon />
         </button>
       </div>
     </form>

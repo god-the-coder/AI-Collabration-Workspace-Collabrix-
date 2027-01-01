@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import useAuthStore from "./authStore";
 
 import {
   createDirectConversation as createDirectConversationRequest,
@@ -195,28 +196,77 @@ const useChatStore = create((set, get) => ({
   },
 
   sendMessage: async (conversationId, content, files = []) => {
-    set({ isSending: true, error: null });
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const currentUser = useAuthStore.getState().user;
+    const optimisticMessage = {
+      id: tempId,
+      conversation: conversationId,
+      content,
+      sender: currentUser
+        ? {
+            id: currentUser.id,
+            username: currentUser.username,
+            avatar: currentUser.avatar || null,
+            initials:
+              currentUser.initials ||
+              (currentUser.username || "U").slice(0, 2).toUpperCase(),
+          }
+        : null,
+      attachments: [],
+      reactions: [],
+      created_at: new Date().toISOString(),
+      is_deleted: false,
+      _optimistic: true,
+    };
+
+    set((state) => ({
+      isSending: true,
+      error: null,
+      messagesByConversation: {
+        ...state.messagesByConversation,
+        [conversationId]: [
+          ...(state.messagesByConversation[conversationId] || []),
+          optimisticMessage,
+        ],
+      },
+      conversations: state.conversations.map((conversation) =>
+        conversation.id === conversationId
+          ? { ...conversation, latest_message: optimisticMessage }
+          : conversation,
+      ),
+    }));
+
     try {
       const response = await sendConversationMessage(conversationId, content, files);
       const message = response.data;
 
-      set((state) => ({
-        messagesByConversation: {
-          ...state.messagesByConversation,
-          [conversationId]: mergeUniqueById(
-            state.messagesByConversation[conversationId] || [],
-            [message],
+      set((state) => {
+        const withoutTemp = (state.messagesByConversation[conversationId] || []).filter(
+          (msg) => msg.id !== tempId,
+        );
+        return {
+          messagesByConversation: {
+            ...state.messagesByConversation,
+            [conversationId]: mergeUniqueById(withoutTemp, [message]),
+          },
+          conversations: state.conversations.map((conversation) =>
+            conversation.id === conversationId
+              ? { ...conversation, latest_message: message }
+              : conversation,
           ),
-        },
-        conversations: state.conversations.map((conversation) =>
-          conversation.id === conversationId
-            ? { ...conversation, latest_message: message }
-            : conversation,
-        ),
-      }));
+        };
+      });
       return message;
     } catch (error) {
-      set({ error: error.response?.data || error });
+      set((state) => ({
+        error: error.response?.data || error,
+        messagesByConversation: {
+          ...state.messagesByConversation,
+          [conversationId]: (state.messagesByConversation[conversationId] || []).filter(
+            (msg) => msg.id !== tempId,
+          ),
+        },
+      }));
       throw error;
     } finally {
       set({ isSending: false });

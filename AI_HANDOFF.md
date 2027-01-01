@@ -7,6 +7,9 @@
 
 ## Change log (AI implementation work)
 
+- **2027-01-01 — `feat(chat): render sent messages optimistically before API response`.**
+  - Updated `sendMessage` in `frontend/src/store/chatStore.js` to append an optimistic message immediately (with rollback on error and deduplicated replacement on API/WebSocket confirmation).
+  - Updated `MessageComposer` and `MessageRow` in `frontend/src/pages/chats/Chats.jsx` to clear the input immediately, avoid locking the composer while sending, restore the draft if sending fails, and show a subtle `Sending...` state on pending messages.
 - **2027-01-01 — `fix(workspaces): return pending invitation user details and validate invited user exists`.**
   - Updated `InvitationService.invite_member` in `backend/api/v1/workspaces/services.py` to require an existing `UserModel` matching the invited email (`ValidationError("User does not exist.")` when absent).
   - Updated `WorkspaceMembersService.get_members_data`, `PendingInvitationSerializer`, and `WorkspaceDetailMembersAPIView` to include `pending_invitations` with `user_id`, `username`, `first_name`, `last_name`, `email`, `avatar`, `initials`, `role`, and timestamps.
