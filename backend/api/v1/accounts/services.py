@@ -97,6 +97,40 @@ class AuthService:
 
         return user
 
+    @staticmethod
+    @transaction.atomic
+    def get_or_create_oauth_user(*, email, first_name="", last_name="", username_hint=""):
+        user = UserModel.objects.filter(email__iexact=email).first()
+        if user is not None:
+            if not user.is_active:
+                raise AuthenticationFailed("Your account has been deactivated")
+            update_fields = ["last_login"]
+            user.last_login = timezone.now()
+            if not user.is_email_verified:
+                user.is_email_verified = True
+                update_fields.append("is_email_verified")
+            user.save(update_fields=update_fields)
+            return user
+
+        base_username = "".join(
+            ch for ch in (username_hint or email.split("@")[0]) if ch.isalnum() or ch in "_-"
+        )[:24] or "user"
+        username = base_username
+        while UserModel.objects.filter(username__iexact=username).exists():
+            username = f"{base_username[:18]}_{secrets.token_hex(3)}"
+
+        user = UserModel(
+            username=username,
+            email=email,
+            first_name=first_name[:150],
+            last_name=last_name[:150],
+            is_email_verified=True,
+            last_login=timezone.now(),
+        )
+        user.set_unusable_password()
+        user.save()
+        return user
+
     
     @staticmethod
     def generate_token(user, session):
@@ -126,7 +160,7 @@ class AuthService:
         session = SessionsModel.objects.create(
             user=user,
             ip_address=ip_address,
-            user_agent=request.META.get('HTTP_USER_AGENT'),
+            user_agent=request.META.get('HTTP_USER_AGENT') or '',
             expires_at=timezone.now() + settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
         )
 

@@ -5,6 +5,8 @@ from .views import (
     LogoutAPIView,
     ForgotPasswordAPIView,
     ResetPasswordAPIView,
+    OAuthUrlAPIView,
+    OAuthCallbackAPIView,
 )
 
 
@@ -37,6 +39,18 @@ urlpatterns = [
         "reset-password/",
         ResetPasswordAPIView.as_view(),
         name="reset_password"
+    ),
+
+    path(
+        "oauth/<str:provider>/url/",
+        OAuthUrlAPIView.as_view(),
+        name="oauth_url"
+    ),
+
+    path(
+        "oauth/<str:provider>/callback/",
+        OAuthCallbackAPIView.as_view(),
+        name="oauth_callback"
     ),
 
 ]

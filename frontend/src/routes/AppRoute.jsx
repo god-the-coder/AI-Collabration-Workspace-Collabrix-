@@ -11,6 +11,7 @@ const Login = lazy(() => import("../pages/Auth/Login"));
 const Register = lazy(() => import("../pages/Auth/Register"));
 const ForgotPassword = lazy(() => import("../pages/Auth/ForgotPassword"));
 const ResetPassword = lazy(() => import("../pages/Auth/ResetPassword"));
+const OAuthCallback = lazy(() => import("../pages/Auth/OAuthCallback"));
 const Dashboard = lazy(() => import("../pages/Dashboard/Dashboard"));
 const WorkspaceOverview = lazy(() => import("../pages/Workspaces/WorkspaceOverview"));
 const Workspaces = lazy(() => import("../pages/Workspaces/Workspaces"));
@@ -59,6 +60,7 @@ function AppRoutes() {
         <Route path="/invitations/:token/accept" element={<AcceptInvitation />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
+        <Route path="/oauth/:provider/callback" element={<OAuthCallback />} />
 
         {/* Protected Application */}
         <Route

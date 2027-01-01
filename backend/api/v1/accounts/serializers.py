@@ -134,3 +134,9 @@ class ResetPasswordSerializer(serializers.Serializer):
             )
         return attrs
 
+
+class OAuthCallbackSerializer(serializers.Serializer):
+    code = serializers.CharField(required=True, trim_whitespace=True)
+    state = serializers.CharField(required=True, trim_whitespace=True)
+    redirect_uri = serializers.URLField(required=False, allow_blank=True)
+

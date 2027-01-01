@@ -161,3 +161,91 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("Original-password-2026!"))
+
+
+@override_settings(
+    FRONTEND_URL="http://localhost:5173",
+    GOOGLE_OAUTH_CLIENT_ID="google-client-id",
+    GOOGLE_OAUTH_CLIENT_SECRET="google-client-secret",
+    GITHUB_OAUTH_CLIENT_ID="github-client-id",
+    GITHUB_OAUTH_CLIENT_SECRET="github-client-secret",
+)
+class OAuthLoginTests(APITestCase):
+    @override_settings(
+        GOOGLE_OAUTH_CLIENT_ID="",
+        GOOGLE_OAUTH_CLIENT_SECRET="",
+    )
+    def test_unconfigured_provider_returns_400(self):
+        response = self.client.get("/api/v1/auth/oauth/google/url/")
+        self.assertEqual(response.status_code, 400)
+
+    def test_get_google_and_github_authorization_urls(self):
+        g_resp = self.client.get("/api/v1/auth/oauth/google/url/")
+        self.assertEqual(g_resp.status_code, 200)
+        self.assertIn("accounts.google.com/o/oauth2/v2/auth", g_resp.json()["authorization_url"])
+
+        gh_resp = self.client.get("/api/v1/auth/oauth/github/url/")
+        self.assertEqual(gh_resp.status_code, 200)
+        self.assertIn("github.com/login/oauth/authorize", gh_resp.json()["authorization_url"])
+
+    @patch("api.v1.accounts.oauth._http_json")
+    def test_google_oauth_callback_creates_user_and_sets_auth_cookies(self, mock_http):
+        state = self.client.get("/api/v1/auth/oauth/google/url/").json()["state"]
+        mock_http.side_effect = [
+            {"access_token": "google-token"},
+            {
+                "email": "new.google@example.com",
+                "email_verified": True,
+                "given_name": "Google",
+                "family_name": "User",
+            },
+        ]
+
+        response = self.client.post(
+            "/api/v1/auth/oauth/google/callback/",
+            {"code": "auth-code-123", "state": state},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", response.cookies)
+        self.assertIn("refresh_token", response.cookies)
+        user = UserModel.objects.get(email="new.google@example.com")
+        self.assertTrue(user.is_email_verified)
+        self.assertEqual(user.first_name, "Google")
+
+    @patch("api.v1.accounts.oauth._http_json")
+    def test_github_oauth_callback_logs_in_existing_user_via_primary_email(self, mock_http):
+        existing = UserModel.objects.create_user(
+            username="gh-existing",
+            email="gh@example.com",
+            password="Password-123!",
+        )
+        state = self.client.get("/api/v1/auth/oauth/github/url/").json()["state"]
+        mock_http.side_effect = [
+            {"access_token": "github-token"},
+            {"login": "gh-existing", "name": "GitHub Dev", "email": None},
+            [
+                {"email": "secondary@example.com", "primary": False, "verified": True},
+                {"email": "gh@example.com", "primary": True, "verified": True},
+            ],
+        ]
+
+        response = self.client.post(
+            "/api/v1/auth/oauth/github/callback/",
+            {"code": "gh-code-456", "state": state},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["id"], str(existing.id))
+        self.assertIn("access_token", response.cookies)
+        self.assertIn("refresh_token", response.cookies)
+
+    def test_invalid_state_is_rejected(self):
+        response = self.client.post(
+            "/api/v1/auth/oauth/google/callback/",
+            {"code": "code", "state": "tampered-state"},
+            format="json",
+        )
+        self.assertIn(response.status_code, (401, 403))

@@ -7,6 +7,12 @@
 
 ## Change log (AI implementation work)
 
+- **2027-01-01 — `feat(auth): add Google and GitHub OAuth login alongside email/password auth`.**
+  - Added `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_CLIENT_ID`, and `GITHUB_OAUTH_CLIENT_SECRET` settings in `backend/config/settings/base.py`.
+  - Added `OAuthService` in `backend/api/v1/accounts/oauth.py` (stdlib `urllib.request`, signed `TimestampSigner` CSRF `state`, Google OpenID Connect userinfo, and GitHub `/user` + `/user/emails` primary verified email lookup) and `AuthService.get_or_create_oauth_user` in `backend/api/v1/accounts/services.py` (also defaulting `user_agent` to `""` in `create_session`).
+  - Added `GET /api/v1/auth/oauth/<provider>/url/` and `POST /api/v1/auth/oauth/<provider>/callback/` in `backend/api/v1/accounts/views.py`, `urls.py`, and `serializers.py` issuing the existing HttpOnly JWT cookies and `SessionsModel` sessions.
+  - Added `getOAuthUrl` / `oauthCallback` in `frontend/src/services/auth/authService.js`, shared `OAuthButtons.jsx` wired into `Login.jsx` and `Register.jsx`, and `OAuthCallback.jsx` at `/oauth/:provider/callback` in `AppRoute.jsx`.
+  - Added `OAuthLoginTests` in `backend/apps/accounts/tests.py` (`11/11` passing).
 - **2027-01-01 — `feat(chat): render sent messages optimistically before API response`.**
   - Updated `sendMessage` in `frontend/src/store/chatStore.js` to append an optimistic message immediately (with rollback on error and deduplicated replacement on API/WebSocket confirmation).
   - Updated `MessageComposer` and `MessageRow` in `frontend/src/pages/chats/Chats.jsx` to clear the input immediately, avoid locking the composer while sending, restore the draft if sending fails, and show a subtle `Sending...` state on pending messages.
